@@ -70,80 +70,302 @@ export const DEFAULT_REGISTRY_BY_PURL_TYPE: Readonly<Record<string, string>> = {
   "vscode-extension": "open-vsx.org",
 };
 
-/**
- * `purl_type` values the API serves with no `default: true` registry.
- *
- * These resolve to null unless REGISTRY_OVERRIDES in src/purl.ts picks one.
- */
-export const REGISTRIES_WITHOUT_DEFAULT: Readonly<Record<string, readonly string[]>> = {
-  alpine: [
-    "alpine-edge",
-    "alpine-v3.10",
-    "alpine-v3.11",
-    "alpine-v3.12",
-    "alpine-v3.13",
-    "alpine-v3.14",
-    "alpine-v3.15",
-    "alpine-v3.16",
-    "alpine-v3.17",
-    "alpine-v3.18",
-    "alpine-v3.19",
-    "alpine-v3.20",
-    "alpine-v3.21",
-    "alpine-v3.22",
-    "alpine-v3.23",
-    "alpine-v3.24",
-    "alpine-v3.25",
-    "alpine-v3.3",
-    "alpine-v3.4",
-    "alpine-v3.5",
-    "alpine-v3.6",
-    "alpine-v3.7",
-    "alpine-v3.8",
-    "alpine-v3.9",
-  ],
-  deb: [
-    "devuan-6",
-    "kali-rolling",
-    "parrot-7",
-    "pureos-11",
-    "raspbian-trixie",
-  ],
-  postmarketos: [
-    "postmarketos-master",
-    "postmarketos-v20.05",
-    "postmarketos-v21.03",
-    "postmarketos-v21.06",
-    "postmarketos-v21.12",
-    "postmarketos-v22.06",
-    "postmarketos-v22.12",
-    "postmarketos-v23.06",
-    "postmarketos-v23.11",
-    "postmarketos-v23.12",
-    "postmarketos-v24.06",
-    "postmarketos-v24.12",
-    "postmarketos-v25.06",
-    "postmarketos-v25.12",
-    "postmarketos-v26.06",
-    "postmarketos-v26.12",
-  ],
-  rpm: [
-    "almalinux-10",
-    "almalinux-9",
-    "amazonlinux-2023",
-    "centos-stream-10",
-    "centos-stream-9",
-    "epel-10",
-    "epel-9",
-    "fedora-44",
-    "fedora-45",
-    "mageia-10",
-    "openeuler-24.03-LTS-SP2",
-    "openmandriva-rolling",
-    "opensuse-tumbleweed",
-    "rocky-10",
-    "rocky-9",
-    "ubi-10",
-    "ubi-9",
-  ],
+/** Every registry of each `purl_type`, as name -> URL. */
+export const REGISTRY_URLS_BY_PURL_TYPE: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  adelie: {
+    "pkg.adelielinux.org": "https://pkg.adelielinux.org/current",
+  },
+  alire: {
+    "alire.ada.dev": "https://alire.ada.dev",
+  },
+  alpine: {
+    "alpine-edge": "https://pkgs.alpinelinux.org/packages?branch=edge",
+    "alpine-v3.10": "https://pkgs.alpinelinux.org/packages?branch=v3.10",
+    "alpine-v3.11": "https://pkgs.alpinelinux.org/packages?branch=v3.11",
+    "alpine-v3.12": "https://pkgs.alpinelinux.org/packages?branch=v3.12",
+    "alpine-v3.13": "https://pkgs.alpinelinux.org/packages?branch=v3.13",
+    "alpine-v3.14": "https://pkgs.alpinelinux.org/packages?branch=v3.14",
+    "alpine-v3.15": "https://pkgs.alpinelinux.org/packages?branch=v3.15",
+    "alpine-v3.16": "https://pkgs.alpinelinux.org/packages?branch=v3.16",
+    "alpine-v3.17": "https://pkgs.alpinelinux.org/packages?branch=v3.17",
+    "alpine-v3.18": "https://pkgs.alpinelinux.org/packages?branch=v3.18",
+    "alpine-v3.19": "https://pkgs.alpinelinux.org/packages?branch=v3.19",
+    "alpine-v3.20": "https://pkgs.alpinelinux.org/packages?branch=v3.20",
+    "alpine-v3.21": "https://pkgs.alpinelinux.org/packages?branch=v3.21",
+    "alpine-v3.22": "https://pkgs.alpinelinux.org/packages?branch=v3.22",
+    "alpine-v3.23": "https://pkgs.alpinelinux.org/packages?branch=v3.23",
+    "alpine-v3.24": "https://pkgs.alpinelinux.org/packages?branch=v3.24",
+    "alpine-v3.25": "https://pkgs.alpinelinux.org/packages?branch=v3.25",
+    "alpine-v3.3": "https://pkgs.alpinelinux.org/packages?branch=v3.3",
+    "alpine-v3.4": "https://pkgs.alpinelinux.org/packages?branch=v3.4",
+    "alpine-v3.5": "https://pkgs.alpinelinux.org/packages?branch=v3.5",
+    "alpine-v3.6": "https://pkgs.alpinelinux.org/packages?branch=v3.6",
+    "alpine-v3.7": "https://pkgs.alpinelinux.org/packages?branch=v3.7",
+    "alpine-v3.8": "https://pkgs.alpinelinux.org/packages?branch=v3.8",
+    "alpine-v3.9": "https://pkgs.alpinelinux.org/packages?branch=v3.9",
+  },
+  alpm: {
+    "archlinux.org": "https://archlinux.org",
+    "aur.archlinux.org": "https://aur.archlinux.org",
+  },
+  bazel: {
+    "registry.bazel.build": "https://registry.bazel.build",
+  },
+  bioconductor: {
+    "bioconductor.org": "https://bioconductor.org",
+  },
+  bower: {
+    "bower.io": "https://bower.io",
+  },
+  brew: {
+    "formulae.brew.sh": "https://formulae.brew.sh",
+    "homebrew-cask": "https://formulae.brew.sh/cask/",
+  },
+  cargo: {
+    "crates.io": "https://crates.io",
+  },
+  carthage: {
+    carthage: "https://github.com/Carthage/Carthage",
+  },
+  chocolatey: {
+    "community.chocolatey.org": "https://community.chocolatey.org",
+  },
+  clojars: {
+    "clojars.org": "https://repo.clojars.org",
+  },
+  cocoapods: {
+    "cocoapods.org": "https://cocoapods.org",
+  },
+  composer: {
+    "packagist.org": "https://packagist.org",
+  },
+  conan: {
+    "conan.io": "https://conan.io/center",
+  },
+  conda: {
+    "anaconda.org": "https://anaconda.org",
+    "conda-forge.org": "https://conda-forge.org",
+  },
+  cpan: {
+    "metacpan.org": "https://metacpan.org",
+  },
+  cran: {
+    "cran.r-project.org": "https://cran.r-project.org",
+  },
+  ctan: {
+    "ctan.org": "https://ctan.org",
+  },
+  deb: {
+    "devuan-6": "https://mirrors.dotsrc.org/devuan/merged/dists/excalibur",
+    "kali-rolling": "https://kali.download/kali/dists/kali-rolling",
+    "parrot-7": "https://deb.parrot.sh/parrot/dists/echo",
+    "pureos-11": "https://repo.pureos.net/pureos/dists/crimson",
+    "raspbian-trixie": "https://archive.raspbian.org/raspbian/dists/trixie",
+  },
+  debian: {
+    "debian-10": "https://packages.debian.org/buster",
+    "debian-11": "https://packages.debian.org/bullseye",
+    "debian-12": "https://packages.debian.org/bookworm",
+    "debian-13": "https://packages.debian.org/trixie",
+  },
+  deno: {
+    "deno.land": "https://deno.land",
+  },
+  docker: {
+    "hub.docker.com": "https://hub.docker.com",
+  },
+  dub: {
+    "code.dlang.org": "https://code.dlang.org",
+  },
+  elm: {
+    "package.elm-lang.org": "https://package.elm-lang.org",
+  },
+  fdroid: {
+    "f-droid.org": "https://f-droid.org",
+  },
+  flatpak: {
+    "flathub.org": "https://flathub.org",
+  },
+  freebsd: {
+    "freebsd-14-amd64": "https://pkg.freebsd.org/FreeBSD:14:amd64/latest",
+    "freebsd-15-amd64": "https://pkg.freebsd.org/FreeBSD:15:amd64/latest",
+  },
+  gem: {
+    "gem.coop": "https://gem.coop",
+    "rubygems.org": "https://rubygems.org",
+  },
+  gentoo: {
+    "gentoo-portage": "https://packages.gentoo.org/",
+  },
+  githubactions: {
+    "github actions": "https://github.com/marketplace/actions/",
+  },
+  golang: {
+    "proxy.golang.org": "https://proxy.golang.org",
+  },
+  guix: {
+    guix: "https://guix.gnu.org",
+  },
+  hackage: {
+    "hackage.haskell.org": "https://hackage.haskell.org",
+  },
+  helm: {
+    "artifacthub.io": "https://artifacthub.io",
+  },
+  hex: {
+    "hex.pm": "https://hex.pm",
+  },
+  huggingface: {
+    "huggingface.co": "https://huggingface.co",
+  },
+  ips: {
+    "openindiana-hipster": "https://pkg.openindiana.org/hipster",
+  },
+  jsr: {
+    "jsr.io": "https://jsr.io",
+  },
+  julia: {
+    "juliahub.com": "https://juliahub.com",
+  },
+  lean: {
+    "reservoir.lean-lang.org": "https://reservoir.lean-lang.org",
+  },
+  maven: {
+    "artifacts.alfresco.com": "https://artifacts.alfresco.com/nexus/content/repositories/public",
+    "build.shibboleth.net": "https://build.shibboleth.net/nexus/content/repositories/releases",
+    "maven.vaadin.com-addons": "https://maven.vaadin.com/vaadin-addons",
+    "nexus.gael.cloud": "https://nexus.gael.cloud/repository/maven-public",
+    "packages.confluent.io": "https://packages.confluent.io/maven",
+    "repo.jenkins-ci.org": "https://repo.jenkins-ci.org/public",
+    "repo.osgeo.org": "https://repo.osgeo.org/repository/release",
+    "repo.spring.io-milestone": "https://repo.spring.io/milestone",
+    "repo1.maven.org": "https://maven-central.storage-download.googleapis.com/maven2",
+    "repository.apache.org-releases": "https://repository.apache.org/content/repositories/releases",
+    "repository.apache.org-snapshots": "https://repository.apache.org/content/repositories/snapshots",
+    "repository.cloudera.com": "https://repository.cloudera.com/repository/cloudera-repos",
+    "repository.jboss.org": "https://repository.jboss.org/nexus/content/repositories/releases",
+  },
+  melpa: {
+    "elpa.gnu.org": "https://elpa.gnu.org/packages",
+    "elpa.nongnu.org": "https://elpa.nongnu.org/nongnu",
+  },
+  nix: {
+    "nixpkgs-23.05": "https://channels.nixos.org/nixos-23.05",
+    "nixpkgs-23.11": "https://channels.nixos.org/nixos-23.11",
+    "nixpkgs-24.05": "https://channels.nixos.org/nixos-24.05",
+    "nixpkgs-24.11": "https://channels.nixos.org/nixos-24.11",
+    "nixpkgs-25.05": "https://channels.nixos.org/nixos-25.05",
+    "nixpkgs-25.11": "https://channels.nixos.org/nixos-25.11",
+    "nixpkgs-26.05": "https://channels.nixos.org/nixos-26.05",
+    "nixpkgs-26.11": "https://channels.nixos.org/nixos-26.11",
+    "nixpkgs-unstable": "https://channels.nixos.org/nixos-unstable",
+  },
+  npm: {
+    "npmjs.org": "https://registry.npmjs.org",
+  },
+  nuget: {
+    "nuget.org": "https://www.nuget.org",
+  },
+  oci: {
+    "ollama.com": "https://ollama.com",
+  },
+  octave: {
+    "packages.octave.org": "https://packages.octave.org",
+  },
+  opam: {
+    "opam.ocaml.org": "https://opam.ocaml.org",
+  },
+  openbsd: {
+    "openbsd-7.9-amd64": "https://cdn.openbsd.org/pub/OpenBSD/7.9/packages/amd64",
+    "openbsd-8.0-amd64": "https://cdn.openbsd.org/pub/OpenBSD/8.0/packages/amd64",
+  },
+  pkgsrc: {
+    "pkgsrc-netbsd-x86_64-10.1-all": "https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/10.1/All",
+    "pkgsrc-netbsd-x86_64-11.1-all": "https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/x86_64/11.1/All",
+  },
+  postmarketos: {
+    "postmarketos-master": "https://pkgs.postmarketos.org/packages?branch=master",
+    "postmarketos-v20.05": "https://pkgs.postmarketos.org/packages?branch=v20.05",
+    "postmarketos-v21.03": "https://pkgs.postmarketos.org/packages?branch=v21.03",
+    "postmarketos-v21.06": "https://pkgs.postmarketos.org/packages?branch=v21.06",
+    "postmarketos-v21.12": "https://pkgs.postmarketos.org/packages?branch=v21.12",
+    "postmarketos-v22.06": "https://pkgs.postmarketos.org/packages?branch=v22.06",
+    "postmarketos-v22.12": "https://pkgs.postmarketos.org/packages?branch=v22.12",
+    "postmarketos-v23.06": "https://pkgs.postmarketos.org/packages?branch=v23.06",
+    "postmarketos-v23.11": "https://pkgs.postmarketos.org/packages?branch=v23.11",
+    "postmarketos-v23.12": "https://pkgs.postmarketos.org/packages?branch=v23.12",
+    "postmarketos-v24.06": "https://pkgs.postmarketos.org/packages?branch=v24.06",
+    "postmarketos-v24.12": "https://pkgs.postmarketos.org/packages?branch=v24.12",
+    "postmarketos-v25.06": "https://pkgs.postmarketos.org/packages?branch=v25.06",
+    "postmarketos-v25.12": "https://pkgs.postmarketos.org/packages?branch=v25.12",
+    "postmarketos-v26.06": "https://pkgs.postmarketos.org/packages?branch=v26.06",
+    "postmarketos-v26.12": "https://pkgs.postmarketos.org/packages?branch=v26.12",
+  },
+  pub: {
+    "pub.dev": "https://pub.dev",
+  },
+  puppet: {
+    "forge.puppet.com": "https://forge.puppet.com",
+  },
+  pypi: {
+    "pypi.org": "https://pypi.org",
+  },
+  racket: {
+    "pkgs.racket-lang.org": "https://pkgs.racket-lang.org",
+  },
+  rpm: {
+    "almalinux-10": "https://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os",
+    "almalinux-9": "https://repo.almalinux.org/almalinux/9/BaseOS/x86_64/os",
+    "amazonlinux-2023": "https://cdn.amazonlinux.com/al2023/core/mirrors/latest/x86_64/mirror.list",
+    "centos-stream-10": "https://mirror.stream.centos.org/10-stream/BaseOS/x86_64/os",
+    "centos-stream-9": "https://mirror.stream.centos.org/9-stream/BaseOS/x86_64/os",
+    "epel-10": "https://dl.fedoraproject.org/pub/epel/10/Everything/x86_64",
+    "epel-9": "https://dl.fedoraproject.org/pub/epel/9/Everything/x86_64",
+    "fedora-44": "https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Everything/x86_64/os",
+    "fedora-45": "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os",
+    "mageia-10": "https://mirrors.kernel.org/mageia/distrib/10/x86_64/media/core/release",
+    "openeuler-24.03-LTS-SP2": "https://repo.openeuler.org/openEuler-24.03-LTS-SP2/everything/x86_64",
+    "openmandriva-rolling": "https://abf-downloads.openmandriva.org/rolling/repository/x86_64/main/release",
+    "opensuse-tumbleweed": "https://ftp.gwdg.de/pub/opensuse/tumbleweed/repo/oss",
+    "rocky-10": "https://download.rockylinux.org/pub/rocky/10/BaseOS/x86_64/os",
+    "rocky-9": "https://download.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os",
+    "ubi-10": "https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64/baseos/os",
+    "ubi-9": "https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/baseos/os",
+  },
+  snap: {
+    "snapcraft.io": "https://snapcraft.io",
+  },
+  spack: {
+    "spack.io": "https://packages.spack.io",
+  },
+  swift: {
+    "swiftpackageindex.com": "https://swiftpackageindex.com",
+  },
+  terraform: {
+    "registry.terraform.io": "https://registry.terraform.io",
+  },
+  ubuntu: {
+    "ubuntu-20.04": "https://launchpad.net/ubuntu/focal",
+    "ubuntu-20.10": "https://launchpad.net/ubuntu/groovy",
+    "ubuntu-21.04": "https://launchpad.net/ubuntu/hirsute",
+    "ubuntu-21.10": "https://launchpad.net/ubuntu/impish",
+    "ubuntu-22.04": "https://launchpad.net/ubuntu/jammy",
+    "ubuntu-22.10": "https://launchpad.net/ubuntu/kinetic",
+    "ubuntu-23.04": "https://launchpad.net/ubuntu/lunar",
+    "ubuntu-23.10": "https://launchpad.net/ubuntu/mantic",
+    "ubuntu-24.04": "https://launchpad.net/ubuntu/noble",
+    "ubuntu-24.10": "https://launchpad.net/ubuntu/oracular",
+    "ubuntu-25.04": "https://launchpad.net/ubuntu/plucky",
+    "ubuntu-25.10": "https://launchpad.net/ubuntu/questing",
+    "ubuntu-26.04": "https://launchpad.net/ubuntu/resolute",
+    "ubuntu-26.10": "https://launchpad.net/ubuntu/stonking",
+  },
+  vcpkg: {
+    "vcpkg.io": "https://vcpkg.io",
+  },
+  "vscode-extension": {
+    "open-vsx.org": "https://open-vsx.org",
+  },
 };

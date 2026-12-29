@@ -102,6 +102,10 @@ follows the ecosystems it serves; `client.listRegistries()` is authoritative at 
 `rpm`. `deb`, `apk` and `alpm` resolve by vendor: `pkg:deb/ubuntu/curl` gives the default
 Ubuntu release, and an unknown vendor gives `null`.
 
+A `distro` or `repository_url` qualifier selects that registry
+(`pkg:deb/debian/curl?distro=debian-13`). If nothing matches, the result is `null` and the
+`*Purl` methods throw. The default is only used when neither qualifier is given.
+
 ## Repository Metadata
 
 ```ts

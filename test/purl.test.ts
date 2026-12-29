@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_REGISTRY_BY_PURL_TYPE,
-  REGISTRIES_WITHOUT_DEFAULT,
+  REGISTRY_URLS_BY_PURL_TYPE,
 } from "../src/generated/registries.js";
 import {
+  DEFAULT_REPOSITORY_URLS,
   PURL_TYPE_ALIASES,
   parsePurl,
   purlToName,
@@ -90,6 +91,33 @@ describe("purlToRegistry", () => {
     },
   );
 
+  it.each([
+    ["pkg:deb/debian/curl?distro=debian-13", "debian-13"],
+    ["pkg:deb/debian/curl?distro=debian-12.5", "debian-12"],
+    ["pkg:deb/curl?distro=ubuntu-22.04", "ubuntu-22.04"],
+    ["pkg:deb/kali/curl?distro=kali-rolling", "kali-rolling"],
+    ["pkg:apk/alpine/curl?distro=alpine-3.18.4", "alpine-v3.18"],
+    ["pkg:rpm/fedora/curl?distro=fedora-45", "fedora-45"],
+    ["pkg:rpm/openeuler/x?distro=openeuler-24.03-LTS-SP2", "openeuler-24.03-LTS-SP2"],
+    ["pkg:conda/numpy?repository_url=https://conda-forge.org/", "conda-forge.org"],
+    ["pkg:alpm/arch/yay?repository_url=https://aur.archlinux.org", "aur.archlinux.org"],
+    ["pkg:npm/a?repository_url=https://registry.npmjs.org", "npmjs.org"],
+    ["pkg:maven/a/b?repository_url=https://repo1.maven.org/maven2", "repo1.maven.org"],
+    ["pkg:alpm/arch/curl?distro=arch", "archlinux.org"],
+  ])("explicit %s -> %s", (purl, want) => {
+    expect(purlToRegistry(parsePurl(purl))).toBe(want);
+  });
+
+  it.each([
+    "pkg:deb/debian/curl?distro=debian-99",
+    "pkg:deb/debian/curl?distro=ubuntu-24.04",
+    "pkg:rpm/fedora/curl",
+    "pkg:npm/a?repository_url=https://npm.example.com",
+    "pkg:docker/a?repository_url=ghcr.io",
+  ])("does not fall back to a default for %s", (purl) => {
+    expect(purlToRegistry(parsePurl(purl))).toBeNull();
+  });
+
   it("returns null for unknown types", () => {
     expect(purlToRegistry({ type: "not-a-real-type", name: "x" } as PackageURL)).toBeNull();
   });
@@ -118,6 +146,14 @@ describe("purlToName", () => {
       "deb ignores ubuntu namespace",
       { type: "deb", namespace: "ubuntu", name: "curl" },
       "curl",
+    ],
+    ["rpm ignores namespace", { type: "rpm", namespace: "fedora", name: "curl" }, "curl"],
+    ["freebsd ignores category", { type: "freebsd", namespace: "x11", name: "xterm" }, "xterm"],
+    ["puppet joins with a dash", { type: "puppet", namespace: "a", name: "b" }, "a-b"],
+    [
+      "terraform puts the provider last",
+      { type: "terraform", namespace: "owner/aws", name: "vpc" },
+      "owner/vpc/aws",
     ],
     ["alpm ignores namespace", { type: "alpm", namespace: "arch", name: "curl" }, "curl"],
   ];
@@ -171,15 +207,13 @@ describe("supportedPurlTypes", () => {
 
 // New upstream types should not fail these; only renamed or removed targets should.
 describe("hand-written tables against the snapshot", () => {
-  const purlTypes = [
-    ...Object.keys(DEFAULT_REGISTRY_BY_PURL_TYPE),
-    ...Object.keys(REGISTRIES_WITHOUT_DEFAULT),
-  ];
+  const purlTypes = Object.keys(REGISTRY_URLS_BY_PURL_TYPE);
 
   it("aliases and vendors point at purl_types the API serves", () => {
     const targets = [
       ...Object.values(PURL_TYPE_ALIASES),
       ...Object.values(VENDOR_TO_PURL_TYPE).flatMap((vendors) => Object.values(vendors)),
+      ...Object.keys(DEFAULT_REPOSITORY_URLS),
     ];
     for (const target of targets) expect(purlTypes).toContain(target);
   });
@@ -188,7 +222,9 @@ describe("hand-written tables against the snapshot", () => {
     for (const [type, registry] of Object.entries(REGISTRY_OVERRIDES)) {
       expect(purlTypes).toContain(type);
       // If this fails because the API gained a default, the override may be removable.
-      if (registry !== null) expect(REGISTRIES_WITHOUT_DEFAULT[type]).toContain(registry);
+      if (registry === null) continue;
+      expect(Object.keys(REGISTRY_URLS_BY_PURL_TYPE[type] ?? {})).toContain(registry);
+      expect(DEFAULT_REGISTRY_BY_PURL_TYPE).not.toHaveProperty(type);
     }
   });
 });

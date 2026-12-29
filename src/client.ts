@@ -19,7 +19,7 @@ import {
   paginateLinked,
   perPageForCap,
 } from "./paginate.js";
-import { purlToName, purlToRegistry } from "./purl.js";
+import { parsePurl, purlToName, purlToRegistry, sameRepositoryUrl } from "./purl.js";
 import type { RateLimit } from "./ratelimit.js";
 import { drain, type FetchLike, type RetryOptions } from "./retry.js";
 import type * as T from "./types.js";
@@ -98,6 +98,15 @@ function fullRecord<D>(
   result: Promise<CallResult<D | CompactPackage>>,
 ): Promise<CallResult<D>> {
   return result as Promise<CallResult<D>>;
+}
+
+function hasRepositoryUrl(purl: string, wanted: string): boolean {
+  try {
+    const { repository_url: url } = parsePurl(purl).qualifiers ?? {};
+    return url ? sameRepositoryUrl(url, wanted) : false;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -358,17 +367,31 @@ export class EcosystemsClient {
   /**
    * Looks up a single package by PURL.
    *
-   * Reads the record straight off the response rather than through {@link bulkLookup}'s
-   * map: we asked about exactly one PURL, so any record returned is that package. Keying
-   * by the request PURL would return null for `pkg:npm/lodash@4.17.21`, which the API
-   * answers with a record whose `purl` is `pkg:npm/lodash`.
+   * When several registries carry the package, prefers the one {@link purlToRegistry}
+   * picks. A `repository_url` qualifier must match, or the result is null.
    */
   async lookup(
     purl: string,
     options: RequestOptions = {},
   ): Promise<T.PackageWithRegistry | null> {
-    const [found] = await this.#bulk([purl], options.signal);
-    return found ?? null;
+    const found = await this.#bulk([purl], options.signal);
+
+    let parsed: PackageURL;
+    try {
+      parsed = parsePurl(purl);
+    } catch {
+      // The API accepts some PURLs that packageurl-js rejects.
+      return found[0] ?? null;
+    }
+
+    const registry = purlToRegistry(parsed);
+    const preferred = found.find((pkg) => registry && pkg.registry?.name === registry);
+    if (preferred) return preferred;
+
+    // Bulk lookup ignores `repository_url`, so check it here.
+    const { repository_url: wanted } = parsed.qualifiers ?? {};
+    if (!wanted) return found[0] ?? null;
+    return found.find((pkg) => hasRepositoryUrl(pkg.purl, wanted)) ?? null;
   }
 
   /** One bulk-lookup request. Shared by {@link bulkLookup} and {@link lookup}. */
@@ -697,7 +720,12 @@ export class EcosystemsClient {
   #registryFor(purl: PackageURL): string {
     const registry = purlToRegistry(purl);
     if (registry === null) {
-      throw new EcosystemsError(`unsupported PURL type: ${purl.type}`);
+      const { distro, repository_url: url } = purl.qualifiers ?? {};
+      throw new EcosystemsError(
+        distro || url
+          ? `no ecosyste.ms registry matches ${purl.toString()}`
+          : `unsupported PURL type: ${purl.type}`,
+      );
     }
     return registry;
   }

@@ -6,6 +6,7 @@ import {
   MAX_BULK_LOOKUP_SIZE,
 } from "../src/client.js";
 import { EcosystemsError, looksLikeNetworkError } from "../src/errors.js";
+import { parsePurl } from "../src/purl.js";
 import {
   pathname,
   query,
@@ -257,6 +258,47 @@ describe("bulkLookup", () => {
 
     expect((await client.lookup("pkg:npm/lodash@4.17.21"))?.name).toBe("lodash");
     expect(await client.lookup("pkg:npm/lodash")).not.toBeNull();
+  });
+
+  describe("lookup with several matching registries", () => {
+    const record = (registry: string, purl: string) => ({
+      name: "x",
+      purl,
+      registry: { name: registry },
+    });
+    const lookup = async (purl: string, records: unknown[]) => {
+      const url = await serve((_req, res) => writeJSON(res, JSON.stringify(records)));
+      return (await makeClient(url).lookup(purl))?.registry?.name ?? null;
+    };
+    const conda = [
+      record("anaconda.org", "pkg:conda/x"),
+      record("conda-forge.org", "pkg:conda/x?repository_url=https://conda-forge.org"),
+    ];
+
+    it("prefers the default registry over the first record", async () => {
+      expect(await lookup("pkg:conda/x", [...conda].reverse())).toBe("anaconda.org");
+    });
+
+    it("honours repository_url", async () => {
+      const purl = "pkg:conda/x?repository_url=https://conda-forge.org";
+      expect(await lookup(purl, conda)).toBe("conda-forge.org");
+    });
+
+    it("returns null when no record matches repository_url", async () => {
+      expect(await lookup("pkg:conda/x?repository_url=https://nope.example", conda)).toBeNull();
+    });
+
+    it("matches repository_url on the record for registries not in the snapshot", async () => {
+      const purl = "pkg:oci/x?repository_url=registry.ollama.ai/library/x";
+      expect(await lookup(purl, [record("ollama.com", purl)])).toBe("ollama.com");
+    });
+  });
+
+  it("names the PURL when an explicit distro matches no registry", async () => {
+    const purl = parsePurl("pkg:deb/debian/curl?distro=debian-99");
+    await expect(makeClient("http://localhost").lookupPurl(purl)).rejects.toThrow(
+      /no ecosyste\.ms registry matches pkg:deb\/debian\/curl/,
+    );
   });
 
   it("still returns null when nothing matched", async () => {
