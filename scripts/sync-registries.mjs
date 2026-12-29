@@ -2,11 +2,13 @@
 // Regenerates src/generated/registries.ts from `GET /registries`.
 //
 // Emits facts only: the default registry per purl_type, and the purl_types that have no
-// default. The judgement calls (aliases, pins, types with no registry) live in
-// src/purl.ts, guarded by the "generated snapshot" tests.
-import { writeFile } from "node:fs/promises";
+// default. The judgement calls (aliases, vendors, overrides) live in src/purl.ts.
+//
+// In GitHub Actions it also sets a `summary` output for the sync PR body.
+import { randomUUID } from "node:crypto";
+import { appendFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "src", "generated", "registries.ts");
@@ -87,8 +89,8 @@ function render(byType, registryCount) {
     `// Source: GET ${REGISTRIES_URL}`,
     `// Snapshot: ${registryCount} registries, ${byType.size} purl_type values.`,
     "//",
-    "// Keys are ecosyste.ms `purl_type` values, not PURL types: there is no `deb` or `apk`",
-    "// here, only `debian`, `ubuntu` and `alpine`. See PURL_TYPE_ALIASES in src/purl.ts.",
+    "// Keys are ecosyste.ms `purl_type` values, not PURL types: Debian is `debian`, not `deb`,",
+    "// and Alpine is `alpine`, not `apk`. See PURL_TYPE_ALIASES in src/purl.ts.",
     "",
     "/** The registry each `purl_type` flags as `default: true`. */",
     "export const DEFAULT_REGISTRY_BY_PURL_TYPE: Readonly<Record<string, string>> = {",
@@ -98,7 +100,7 @@ function render(byType, registryCount) {
     "/**",
     " * `purl_type` values the API serves with no `default: true` registry.",
     " *",
-    " * Choosing one is ours: see PINNED_REGISTRIES in src/purl.ts.",
+    " * These resolve to null unless REGISTRY_OVERRIDES in src/purl.ts picks one.",
     " */",
     "export const REGISTRIES_WITHOUT_DEFAULT: Readonly<Record<string, readonly string[]>> = {",
     ...withoutDefault.flatMap(([type, entry]) => [
@@ -111,8 +113,45 @@ function render(byType, registryCount) {
   ].join("\n")}`;
 }
 
+/** purl_type -> default registry (null when none), read from the snapshot on disk. */
+async function readPreviousDefaults() {
+  // Importing TypeScript needs Node 22.18+, so only the workflow does this.
+  const previous = await import(pathToFileURL(OUT).href);
+  return new Map([
+    ...Object.entries(previous.DEFAULT_REGISTRY_BY_PURL_TYPE),
+    ...Object.keys(previous.REGISTRIES_WITHOUT_DEFAULT).map((type) => [type, null]),
+  ]);
+}
+
+function summarize(before, after) {
+  const show = (registry) => (registry ? `\`${registry}\`` : "no default");
+  const lines = [];
+  for (const [type, registry] of before) {
+    if (!after.has(type)) lines.push(`- **Removed** \`${type}\` (was ${show(registry)})`);
+    else if (after.get(type) !== registry) {
+      lines.push(`- **Changed** \`${type}\`: ${show(registry)} -> ${show(after.get(type))}`);
+    }
+  }
+  for (const [type, registry] of after) {
+    if (!before.has(type)) lines.push(`- **Added** \`${type}\`: ${show(registry)}`);
+  }
+  return lines.length > 0 ? lines.join("\n") : "No types added, removed or changed.";
+}
+
 const registries = await fetchRegistries();
 const byType = groupByPurlType(registries);
+
+if (process.env.GITHUB_OUTPUT) {
+  const after = new Map([...byType].map(([type, entry]) => [type, entry.default]));
+  const summary = summarize(await readPreviousDefaults(), after);
+  // Random delimiter: the summary contains upstream strings.
+  const delimiter = randomUUID();
+  await appendFile(
+    process.env.GITHUB_OUTPUT,
+    `summary<<${delimiter}\n${summary}\n${delimiter}\n`,
+  );
+}
+
 await writeFile(OUT, render(byType, registries.length));
 
 console.log(

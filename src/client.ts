@@ -4,7 +4,10 @@ import { EcosystemsError, errorDetail, networkError, statusError } from "./error
 import type { paths as AdvisoriesPaths } from "./generated/advisories.js";
 import type { paths as CommitsPaths } from "./generated/commits.js";
 import type { paths as IssuesPaths } from "./generated/issues.js";
-import type { paths as PackagesPaths } from "./generated/packages.js";
+import type {
+  components as PackagesComponents,
+  paths as PackagesPaths,
+} from "./generated/packages.js";
 import type { paths as ReposPaths } from "./generated/repos.js";
 import { DEFAULT_SERVERS, type ServiceName } from "./generated/servers.js";
 import { createEcosystemsFetch, type Identity } from "./http.js";
@@ -72,10 +75,29 @@ export interface BulkLookupResult {
   failures: BulkLookupFailure[];
 }
 
+type CompactPackage = PackagesComponents["schemas"]["CompactPackage"];
+
 interface CallResult<D> {
   data?: D | undefined;
   error?: unknown;
   response: Response;
+}
+
+/**
+ * Narrows away `CompactPackage`, which is only sent for `?compact=true`. The wrapped
+ * methods never set it.
+ */
+function fullRecords<D>(
+  result: Promise<CallResult<(D | CompactPackage)[]>>,
+): Promise<CallResult<D[]>> {
+  return result as Promise<CallResult<D[]>>;
+}
+
+/** {@link fullRecords} for an endpoint that returns one record. */
+function fullRecord<D>(
+  result: Promise<CallResult<D | CompactPackage>>,
+): Promise<CallResult<D>> {
+  return result as Promise<CallResult<D>>;
 }
 
 /**
@@ -353,7 +375,9 @@ export class EcosystemsClient {
   async #bulk(batch: string[], signal?: AbortSignal): Promise<T.PackageWithRegistry[]> {
     const what = "bulk lookup";
     const result = await this.#call(what, () =>
-      this.packages.POST("/packages/bulk_lookup", { body: { purls: batch }, signal }),
+      fullRecords<T.PackageWithRegistry>(
+        this.packages.POST("/packages/bulk_lookup", { body: { purls: batch }, signal }),
+      ),
     );
     // Not `#list`: a 404 here is a real failure, not an empty result set.
     if (!result.response.ok) {
@@ -377,10 +401,12 @@ export class EcosystemsClient {
     return this.#single(
       "lookup package",
       (init) =>
-        this.packages.GET("/registries/{registryName}/packages/{packageName}", {
-          ...init,
-          params: { path: { registryName: registry, packageName: name } },
-        }),
+        fullRecord<T.Package>(
+          this.packages.GET("/registries/{registryName}/packages/{packageName}", {
+            ...init,
+            params: { path: { registryName: registry, packageName: name } },
+          }),
+        ),
       options.signal,
     );
   }
@@ -392,7 +418,10 @@ export class EcosystemsClient {
   ): Promise<T.PackageWithRegistry[]> {
     return this.#collection(
       "lookup packages by purl",
-      (init) => this.packages.GET("/packages/lookup", { ...init, params: { query: { purl } } }),
+      (init) =>
+        fullRecords<T.PackageWithRegistry>(
+          this.packages.GET("/packages/lookup", { ...init, params: { query: { purl } } }),
+        ),
       0,
       options.signal,
     );
@@ -414,10 +443,12 @@ export class EcosystemsClient {
     return this.#collection(
       "lookup packages by repository url",
       (init) =>
-        this.packages.GET("/packages/lookup", {
-          ...init,
-          params: { query: { repository_url: repositoryUrl } },
-        }),
+        fullRecords<T.PackageWithRegistry>(
+          this.packages.GET("/packages/lookup", {
+            ...init,
+            params: { query: { repository_url: repositoryUrl } },
+          }),
+        ),
       maxItems,
       options.signal,
     );
@@ -521,15 +552,17 @@ export class EcosystemsClient {
     return this.#collection(
       "get dependent packages",
       (init) =>
-        this.packages.GET(
-          "/registries/{registryName}/packages/{packageName}/dependent_packages",
-          {
-            ...init,
-            params: {
-              path: { registryName: registry, packageName: name },
-              query: { per_page: perPageForCap(maxItems) },
+        fullRecords<T.Package>(
+          this.packages.GET(
+            "/registries/{registryName}/packages/{packageName}/dependent_packages",
+            {
+              ...init,
+              params: {
+                path: { registryName: registry, packageName: name },
+                query: { per_page: perPageForCap(maxItems) },
+              },
             },
-          },
+          ),
         ),
       maxItems,
       options.signal,
@@ -549,10 +582,12 @@ export class EcosystemsClient {
     return this.#collection(
       "list critical packages",
       (init) =>
-        this.packages.GET("/packages/critical", {
-          ...init,
-          params: { query: { per_page: perPageForCap(maxItems) } },
-        }),
+        fullRecords<T.PackageWithRegistry>(
+          this.packages.GET("/packages/critical", {
+            ...init,
+            params: { query: { per_page: perPageForCap(maxItems) } },
+          }),
+        ),
       maxItems,
       options.signal,
     );

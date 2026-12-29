@@ -6,69 +6,46 @@ import {
 } from "./generated/registries.js";
 
 /**
- * PURL type -> ecosyste.ms `purl_type`, where the two vocabularies disagree.
- *
- * No registry anywhere in `GET /registries` has `purl_type: "deb"` or `"apk"`; it uses
- * `debian`, `ubuntu` and `alpine`. Without this, the PURLs users write resolve to null.
- *
- * `deb` here covers the vendorless case only -- see {@link DEB_VENDOR_TO_PURL_TYPE}.
+ * PURL type -> ecosyste.ms `purl_type`, where the two differ. PURLs with a distro vendor
+ * use {@link VENDOR_TO_PURL_TYPE} instead.
  */
 export const PURL_TYPE_ALIASES: Readonly<Record<string, string>> = {
   apk: "alpine",
   deb: "debian",
+  openvsx: "vscode-extension", // renamed upstream
 };
 
 /**
- * `deb` namespace (the distro vendor) -> ecosyste.ms `purl_type`.
- *
- * `deb` has no default repository: the vendor lives in the namespace
- * (`pkg:deb/ubuntu/curl`) because Debian and Ubuntu are different archives. A vendor that
- * is not here resolves to null rather than falling back to Debian, since a wrong-distro
- * 404 reads as "package not found".
+ * PURL type -> distro vendor (the namespace) -> ecosyste.ms `purl_type`. An unlisted vendor
+ * resolves to null rather than to another distro's package.
  */
-export const DEB_VENDOR_TO_PURL_TYPE: Readonly<Record<string, string>> = {
-  debian: "debian",
-  ubuntu: "ubuntu",
+export const VENDOR_TO_PURL_TYPE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  alpm: { arch: "alpm" },
+  apk: { adelie: "adelie", alpine: "alpine", postmarketos: "postmarketos" },
+  deb: { debian: "debian", ubuntu: "ubuntu" },
 };
 
 /**
- * Fallbacks for `purl_type` values the API serves without flagging any registry `default`.
- *
- * Alpine and postmarketOS publish one registry per release and mark none. Both pin the
- * rolling branch, so neither needs bumping. The API's `default` still wins if one appears.
+ * Used instead of the API's `default` where that is missing or wrong. Null means "do not
+ * resolve".
  */
-export const PINNED_REGISTRIES: Readonly<Record<string, string>> = {
+export const REGISTRY_OVERRIDES: Readonly<Record<string, string | null>> = {
+  // No default upstream; the rolling branch never needs bumping.
   alpine: "alpine-edge",
   postmarketos: "postmarketos-master",
+  // The default is Ollama, which is wrong for container images.
+  oci: null,
 };
 
-/**
- * PURL types with no ecosyste.ms registry at all.
- *
- * Absence is not in the API data, so this is hand-written: it distinguishes "there is
- * nothing" from "we have not looked".
- */
-export const PURL_TYPES_WITHOUT_REGISTRY: readonly string[] = [
-  "alpm",
-  "bitbucket",
-  "bitnami",
-  "chef",
-  "chocolatey",
-  "generic",
-  "github",
-  "oci",
-  "rpm",
-];
+/** Own-property lookup, so `constructor` does not find `Object.prototype` members. */
+function own<V>(table: Readonly<Record<string, V>>, key: string): V | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
 
-const WITHOUT_REGISTRY = new Set(PURL_TYPES_WITHOUT_REGISTRY);
-
-/** Resolves one ecosyste.ms `purl_type`, preferring the API's `default` over our pin. */
 function registryForEcosystemsType(type: string): string | null {
-  if (Object.hasOwn(DEFAULT_REGISTRY_BY_PURL_TYPE, type)) {
-    return DEFAULT_REGISTRY_BY_PURL_TYPE[type] || null;
-  }
-  if (Object.hasOwn(PINNED_REGISTRIES, type)) return PINNED_REGISTRIES[type] || null;
-  return null;
+  const override = own(REGISTRY_OVERRIDES, type);
+  if (override !== undefined) return override;
+  return own(DEFAULT_REGISTRY_BY_PURL_TYPE, type) ?? null;
 }
 
 /**
@@ -78,8 +55,8 @@ function registryForEcosystemsType(type: string): string | null {
  * `/registries/{registry}/packages/{name}`, and a registry name is not a PURL type.
  *
  * Derived from the generated snapshot plus the hand-written layer above. Keys span both
- * vocabularies: `debian` and `deb` both resolve. Empty string means "known type, no
- * registry"; {@link purlToRegistry} normalises those to null.
+ * vocabularies: `debian` and `deb` both resolve. A type we do not resolve is either absent
+ * or an empty string; {@link purlToRegistry} returns null for both.
  */
 export const PURL_TYPE_TO_REGISTRY: Readonly<Record<string, string>> = Object.freeze(
   Object.fromEntries([
@@ -92,31 +69,20 @@ export const PURL_TYPE_TO_REGISTRY: Readonly<Record<string, string>> = Object.fr
     ...Object.entries(PURL_TYPE_ALIASES).map(
       ([purlType, type]) => [purlType, registryForEcosystemsType(type) ?? ""] as const,
     ),
-    ...PURL_TYPES_WITHOUT_REGISTRY.map((type) => [type, ""] as const),
   ]),
 );
 
-/**
- * The ecosyste.ms registry name for a PURL, or null when the type has no registry.
- *
- * `Object.hasOwn` rather than a bare lookup: `constructor` is a valid PURL type per the
- * spec's grammar, and a plain index would return `Object` itself -- truthy, typed
- * `string`, and interpolated straight into a URL path.
- */
+/** The ecosyste.ms registry name for a PURL, or null when we cannot resolve one. */
 export function purlToRegistry(purl: PackageURL): string | null {
   const type = purl.type.toLowerCase();
 
-  if (type === "deb" && purl.namespace) {
-    const vendor = Object.hasOwn(DEB_VENDOR_TO_PURL_TYPE, purl.namespace.toLowerCase())
-      ? DEB_VENDOR_TO_PURL_TYPE[purl.namespace.toLowerCase()]
-      : undefined;
-    return vendor ? registryForEcosystemsType(vendor) : null;
+  const vendors = own(VENDOR_TO_PURL_TYPE, type);
+  if (vendors && purl.namespace) {
+    const vendorType = own(vendors, purl.namespace.toLowerCase());
+    return vendorType ? registryForEcosystemsType(vendorType) : null;
   }
 
-  if (WITHOUT_REGISTRY.has(type)) return null;
-
-  const alias = Object.hasOwn(PURL_TYPE_ALIASES, type) ? PURL_TYPE_ALIASES[type] : undefined;
-  return registryForEcosystemsType(alias ?? type);
+  return registryForEcosystemsType(own(PURL_TYPE_ALIASES, type) ?? type);
 }
 
 /**
@@ -134,6 +100,7 @@ export function purlToName(purl: PackageURL): string {
     case "maven":
       // Maven uses colon separator for group:artifact
       return `${namespace}:${name}`;
+    case "alpm":
     case "apk":
     case "deb":
       // The namespace is the distro vendor, which the registry name already encodes:

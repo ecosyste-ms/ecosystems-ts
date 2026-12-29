@@ -1,20 +1,20 @@
 {
-  "fetchedAt": "2026-11-02T14:09:06.839Z",
+  "fetchedAt": "2026-12-29T22:49:44.374Z",
   "specs": {
     "packages": {
       "url": "https://raw.githubusercontent.com/ecosyste-ms/packages/main/openapi/api/v1/openapi.yaml",
-      "sha256": "b8fcfcb601918bb0b2bd7018e7a8b900e0ef6104f280d859ef3dfb0b016ae053",
-      "bytes": 74442
+      "sha256": "8a600cf30a731e6e71de71d812085934bcb2ca68bb7a4cfc9daab9d1620bf6cf",
+      "bytes": 97928
     },
     "repos": {
       "url": "https://raw.githubusercontent.com/ecosyste-ms/repos/main/openapi/api/v1/openapi.yaml",
-      "sha256": "50276688eb63673f6b7b7225d8187c03067a81824527ca536d18b3c26dc9a88b",
-      "bytes": 39931
+      "sha256": "617d496be9123576dd824fb8e8c498cdcef60d68ce8371b015b2b7d9f23bed02",
+      "bytes": 52469
     },
     "advisories": {
       "url": "https://raw.githubusercontent.com/ecosyste-ms/advisories/main/openapi/api/v1/openapi.yaml",
-      "sha256": "016adc2dc9bb5b2761b0d11d689f31ad9a64f768ce3cffd289694a58c63e4501",
-      "bytes": 10208
+      "sha256": "6acec2a853814524e4ea2efba4c9e82af1fe0237acbdb856b84e0bca949a1006",
+      "bytes": 22458
     },
     "commits": {
       "url": "https://raw.githubusercontent.com/ecosyste-ms/commits/main/openapi/api/v1/openapi.yaml",

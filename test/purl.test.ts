@@ -6,14 +6,13 @@ import {
   REGISTRIES_WITHOUT_DEFAULT,
 } from "../src/generated/registries.js";
 import {
-  DEB_VENDOR_TO_PURL_TYPE,
-  PINNED_REGISTRIES,
   PURL_TYPE_ALIASES,
-  PURL_TYPES_WITHOUT_REGISTRY,
   parsePurl,
   purlToName,
   purlToRegistry,
+  REGISTRY_OVERRIDES,
   supportedPurlTypes,
+  VENDOR_TO_PURL_TYPE,
 } from "../src/purl.js";
 
 // Ported from purl_test.go.
@@ -40,19 +39,8 @@ describe("purlToRegistry", () => {
     expect(purlToRegistry({ type, name: "x" } as PackageURL)).toBe(want);
   });
 
-  it("returns null for known types with no ecosyste.ms registry", () => {
-    for (const type of [
-      "github",
-      "generic",
-      "oci",
-      "rpm",
-      "bitbucket",
-      "bitnami",
-      // Named registries that do not exist; absent from GET /registries.
-      "alpm",
-      "chef",
-      "chocolatey",
-    ]) {
+  it("returns null for types we do not resolve", () => {
+    for (const type of ["github", "generic", "oci", "rpm", "bitbucket", "bitnami", "chef"]) {
       expect(purlToRegistry({ type, name: "x" } as PackageURL)).toBeNull();
     }
   });
@@ -83,6 +71,25 @@ describe("purlToRegistry", () => {
     });
   });
 
+  it.each([
+    ["pkg:alpm/arch/curl", "archlinux.org"],
+    ["pkg:apk/alpine/curl", "alpine-edge"],
+    ["pkg:apk/adelie/curl", "pkg.adelielinux.org"],
+    ["pkg:apk/postmarketos/fbkeyboard", "postmarketos-master"],
+    ["pkg:chocolatey/git", "community.chocolatey.org"],
+    ["pkg:openvsx/redhat/java", "open-vsx.org"],
+    ["pkg:vscode-extension/redhat/java", "open-vsx.org"],
+  ])("%s -> %s", (purl, want) => {
+    expect(purlToRegistry(parsePurl(purl))).toBe(want);
+  });
+
+  it.each(["pkg:alpm/msys2/curl", "pkg:apk/wolfi/curl", "pkg:deb/constructor/curl"])(
+    "returns null for the unknown vendor in %s",
+    (purl) => {
+      expect(purlToRegistry(parsePurl(purl))).toBeNull();
+    },
+  );
+
   it("returns null for unknown types", () => {
     expect(purlToRegistry({ type: "not-a-real-type", name: "x" } as PackageURL)).toBeNull();
   });
@@ -112,6 +119,7 @@ describe("purlToName", () => {
       { type: "deb", namespace: "ubuntu", name: "curl" },
       "curl",
     ],
+    ["alpm ignores namespace", { type: "alpm", namespace: "arch", name: "curl" }, "curl"],
   ];
 
   it.each(cases)("%s", (_label, purl, want) => {
@@ -161,43 +169,28 @@ describe("supportedPurlTypes", () => {
   });
 });
 
-// Guards the hand-written layer in src/purl.ts against drift in the snapshot.
-describe("generated snapshot", () => {
-  it("pins every purl_type the API leaves without a default", () => {
-    for (const type of Object.keys(REGISTRIES_WITHOUT_DEFAULT)) {
-      // Unpinned, the ecosystem is unreachable. Pick from REGISTRIES_WITHOUT_DEFAULT.
-      expect(PINNED_REGISTRIES).toHaveProperty(type);
-      expect(REGISTRIES_WITHOUT_DEFAULT[type]).toContain(PINNED_REGISTRIES[type]);
-    }
-  });
-
-  it("aliases only onto purl_types the API actually serves", () => {
-    for (const target of Object.values(PURL_TYPE_ALIASES)) {
-      expect(purlTypesInSnapshot()).toContain(target);
-    }
-    for (const target of Object.values(DEB_VENDOR_TO_PURL_TYPE)) {
-      expect(purlTypesInSnapshot()).toContain(target);
-    }
-  });
-
-  it("does not claim a registry is absent when the API serves one", () => {
-    // These short-circuit to null before the snapshot is read, so an entry that gains a
-    // registry upstream would be suppressed rather than returned.
-    for (const type of PURL_TYPES_WITHOUT_REGISTRY) {
-      expect(purlTypesInSnapshot()).not.toContain(type);
-    }
-  });
-
-  it("covers every purl_type the API serves", () => {
-    for (const type of purlTypesInSnapshot()) {
-      expect(purlToRegistry({ type, name: "x" } as PackageURL)).not.toBeNull();
-    }
-  });
-
-  const purlTypesInSnapshot = () => [
+// New upstream types should not fail these; only renamed or removed targets should.
+describe("hand-written tables against the snapshot", () => {
+  const purlTypes = [
     ...Object.keys(DEFAULT_REGISTRY_BY_PURL_TYPE),
     ...Object.keys(REGISTRIES_WITHOUT_DEFAULT),
   ];
+
+  it("aliases and vendors point at purl_types the API serves", () => {
+    const targets = [
+      ...Object.values(PURL_TYPE_ALIASES),
+      ...Object.values(VENDOR_TO_PURL_TYPE).flatMap((vendors) => Object.values(vendors)),
+    ];
+    for (const target of targets) expect(purlTypes).toContain(target);
+  });
+
+  it("overrides point at registries the API serves without a default", () => {
+    for (const [type, registry] of Object.entries(REGISTRY_OVERRIDES)) {
+      expect(purlTypes).toContain(type);
+      // If this fails because the API gained a default, the override may be removable.
+      if (registry !== null) expect(REGISTRIES_WITHOUT_DEFAULT[type]).toContain(registry);
+    }
+  });
 });
 
 describe("prototype keys", () => {

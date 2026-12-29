@@ -462,7 +462,7 @@ describe("paginate", () => {
     for await (const page of client.paginate(() =>
       client.packages.GET("/packages/lookup", { params: { query: { purl: "pkg:npm/a" } } }),
     )) {
-      pages.push(page.map((p) => p.purl));
+      pages.push(page.map((p) => p.purl ?? ""));
     }
 
     expect(pages).toEqual([["pkg:npm/a"], ["pkg:npm/b"]]);

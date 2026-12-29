@@ -76,11 +76,7 @@ found" is a normal outcome for a lookup API, not an exception.
 ## PURL Helpers
 
 ```ts
-import {
-  parsePurl,
-  purlToRegistry,
-  purlToName,
-} from "@ecosyste-ms/ecosystems-ts";
+import { parsePurl, purlToRegistry, purlToName } from "@ecosyste-ms/ecosystems-ts";
 
 // Parse a PURL string (handles with or without the pkg: prefix)
 const purl = parsePurl("gem/rails@7.0.0");
@@ -100,12 +96,11 @@ const versions = await client.getAllVersionsPurl(purl);
 The API speaks two vocabularies: bulk lookup takes PURLs, but the per-package endpoints
 are `/registries/{registry}/packages/{name}` — and a registry name is not a PURL type.
 These helpers bridge them. The mapping is generated weekly from `GET /registries` and
-covers all 51 ecosystems it serves; `client.listRegistries()` is authoritative at runtime.
+follows the ecosystems it serves; `client.listRegistries()` is authoritative at runtime.
 
-`purlToRegistry` returns `null` for types with no ecosyste.ms registry (`github`,
-`generic`, `oci`, `rpm`, …) rather than a name that 404s. `deb` resolves by vendor —
-`pkg:deb/ubuntu/curl` to the current Ubuntu LTS, `pkg:deb/debian/curl` to the current
-Debian stable, anything else to `null`.
+`purlToRegistry` returns `null` for types it cannot resolve, such as `github`, `oci` and
+`rpm`. `deb`, `apk` and `alpm` resolve by vendor: `pkg:deb/ubuntu/curl` gives the default
+Ubuntu release, and an unknown vendor gives `null`.
 
 ## Repository Metadata
 
@@ -153,17 +148,18 @@ so a truncated stream can never be mistaken for a complete one.
 
 ```ts
 const client = new EcosystemsClient({
-  userAgent: "my-app/1.0",       // required
-  from: "you@example.com",       // From header - see Rate limits below
-  apiKey: "your-api-key",        // Authorization: Bearer - see Rate limits below
-  batchSize: 50,                 // PURLs per bulk lookup request (max 100)
-  timeoutMs: 30_000,             // deadline per HTTP request, including its retries
-  maxPages: 1000,                // runaway-pagination guard; see Pagination below
-  retry: { attempts: 3 },        // or `false` to disable
-  fetch: myFetch,                // custom fetch (proxies, agents, tests)
-  servers: {                     // per-service base URL overrides; any of
-    packages: "https://custom.packages.server",  // packages, repos, advisories,
-  },                                             // commits, issues
+  userAgent: "my-app/1.0", // required
+  from: "you@example.com", // From header - see Rate limits below
+  apiKey: "your-api-key", // Authorization: Bearer - see Rate limits below
+  batchSize: 50, // PURLs per bulk lookup request (max 100)
+  timeoutMs: 30_000, // deadline per HTTP request, including its retries
+  maxPages: 1000, // runaway-pagination guard; see Pagination below
+  retry: { attempts: 3 }, // or `false` to disable
+  fetch: myFetch, // custom fetch (proxies, agents, tests)
+  servers: {
+    // per-service base URL overrides; any of
+    packages: "https://custom.packages.server", // packages, repos, advisories,
+  }, // commits, issues
 });
 ```
 
@@ -194,12 +190,12 @@ Passing `from` appends `(mailto:you@example.com)` to your User-Agent and sets th
 header. The User-Agent is what does the work. Measured 2026-08-16, every sample a
 `cf-cache-status: MISS`:
 
-| Identification | Tier | Limit |
-| --- | --- | --- |
-| nothing | `anonymous` | 5000/hr |
-| `From:` header | `anonymous` | 5000/hr |
-| email in the User-Agent | `polite` | 15000/hr |
-| `?mailto=` query parameter | `polite` | 15000/hr |
+| Identification             | Tier        | Limit    |
+| -------------------------- | ----------- | -------- |
+| nothing                    | `anonymous` | 5000/hr  |
+| `From:` header             | `anonymous` | 5000/hr  |
+| email in the User-Agent    | `polite`    | 15000/hr |
+| `?mailto=` query parameter | `polite`    | 15000/hr |
 
 The `From` header alone does nothing. We send it as the polite HTTP convention, but never
 rely on it — put the email in the User-Agent, which is what `from` does for you.

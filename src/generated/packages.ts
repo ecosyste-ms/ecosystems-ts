@@ -4,6 +4,28 @@
  */
 
 export interface paths {
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search packages across registries
+         * @description Supply a search term or at least one filter. Each value may contain up to 256 bytes.
+         *     Facet counts cover all matches before pagination. Keyword counts include up to ten
+         *     suggestions and exclude selected keywords. Follow package_url for the full record.
+         */
+        get: operations["searchPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/critical": {
         parameters: {
             query?: never;
@@ -134,6 +156,26 @@ export interface paths {
         get: operations["getCriticalPackagesList"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/packages/bulk_ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request package refreshes for repositories
+         * @description The User-Agent header must contain repos.ecosyste.ms. Packages groups IDs by case-insensitive repository URL.
+         */
+        post: operations["bulkPingPackages"];
         delete?: never;
         options?: never;
         head?: never;
@@ -497,6 +539,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/registries/{registryName}/package_tags/{packageName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Git tags for a package's repository
+         * @description Packages stores up to 1,000 tags per repository. Packages without a linked repository or stored tags return an empty array.
+         */
+        get: operations["getRegistryPackageTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/registries/{registryName}/packages/{packageName}/version_numbers": {
         parameters: {
             query?: never;
@@ -586,6 +648,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SearchCounts: {
+            [key: string]: number;
+        };
         Registry: {
             name: string;
             url: string;
@@ -604,7 +669,32 @@ export interface components {
             /** Format: int64 */
             downloads: number;
             github: string | null;
-            metadata: Record<string, never> | null;
+            /** @description Registry metadata can include publishing restrictions, distribution release dates and import counts. */
+            metadata: ({
+                lifecycle?: components["schemas"]["RegistryLifecycle"];
+                /**
+                 * @description Counts distinct package names before the daily sync imports or restores packages. A complete scan can still have missing packages.
+                 * @example {
+                 *       "state": "partial",
+                 *       "checked_at": "2026-12-22T19:24:03Z",
+                 *       "index_date": null,
+                 *       "published": 144060,
+                 *       "scanned": 120000,
+                 *       "matched": 109998,
+                 *       "inactive": 0,
+                 *       "missing": 10002
+                 *     }
+                 */
+                import_coverage?: components["schemas"]["RegistryImportScan"] & {
+                    /** @description The most recent complete comparison, if one exists and the latest scan was partial or failed. */
+                    last_complete?: components["schemas"]["RegistryImportScan"] & {
+                        /** @enum {string} */
+                        state?: "complete";
+                    };
+                };
+            } & {
+                [key: string]: unknown;
+            }) | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -614,7 +704,131 @@ export interface components {
             icon_url: string;
             purl_type: string;
         };
+        /**
+         * @description Publishing restrictions apply to the registry. Support dates apply to distribution releases. FreeBSD and pkgsrc use the corresponding FreeBSD and NetBSD major branch dates.
+         * @example {
+         *       "rolling": false,
+         *       "source": "https://endoflife.date/api/v1/products/ubuntu/",
+         *       "checked_at": "2026-12-22T20:16:05Z",
+         *       "release_date": "2024-04-25",
+         *       "support_end": "2029-05-31",
+         *       "extended_support_end": "2034-04-25"
+         *     }
+         */
+        RegistryLifecycle: {
+            /**
+             * @description A read-only registry no longer accepts new package registrations. Existing Bower packages can still receive versions through Git tags. An absent status gives no information about write access.
+             * @example read_only
+             * @enum {string}
+             */
+            status?: "read_only";
+            /**
+             * @description Suggested alternative for publishing or managing packages, such as npm for Bower.
+             * @example npm
+             */
+            replacement?: string;
+            /** @description True for rolling channels such as Alpine edge. A numbered release with unknown dates has a value of false. */
+            rolling: boolean;
+            /** @description URL of a release feed, announcement or distribution archive, or the configuration path for a rolling channel. */
+            source: string;
+            /**
+             * Format: date-time
+             * @description Time of the last successful lifecycle check. For manually verified distribution releases and read-only registries, this is the verification time and stays unchanged across syncs.
+             */
+            checked_at: string;
+            /**
+             * Format: date
+             * @description Distribution release date, or null when unknown or inapplicable.
+             */
+            release_date: string | null;
+            /**
+             * Format: date
+             * @description End of ordinary support, including Debian LTS. Null if unknown or inapplicable.
+             */
+            support_end: string | null;
+            /**
+             * Format: date
+             * @description End of extended support, or null when the source provides no date.
+             */
+            extended_support_end: string | null;
+            /**
+             * Format: date-time
+             * @description When a successful feed check first found the release missing. Packages retains previous dates and checked_at until the release reappears.
+             */
+            missing_since?: string;
+        };
+        RegistryImportScan: {
+            /**
+             * @description A complete scan compared the whole index. A partial scan stopped early or used an incomplete index. Failed scans omit counts.
+             * @enum {string}
+             */
+            state: "complete" | "partial" | "failed";
+            /**
+             * Format: date-time
+             * @description When the scan ran.
+             */
+            checked_at: string;
+            /**
+             * Format: date
+             * @description Date of the source index, or null when unavailable.
+             */
+            index_date?: string | null;
+            /** @description Distinct names in the available index, which may be incomplete. */
+            published?: number;
+            /** @description Names compared with Packages before the scan stopped. */
+            scanned?: number;
+            /** @description Scanned names already in Packages, including inactive packages. */
+            matched?: number;
+            /** @description Matched names whose package status differs from active. */
+            inactive?: number;
+            /** @description Active RPM packages among the matched names with no completed sync. These packages count as matched and remain eligible for retry. */
+            interrupted?: number;
+            /** @description Scanned names absent from Packages. This is a lower bound for a partial scan. */
+            missing?: number;
+            /** @description Names in Packages absent from the index. Only complete scans include this count, which can change during concurrent imports. */
+            unlisted?: number;
+        };
+        /** @description Returned by dependent_packages when include_requirements=true. */
+        DependencyRequirements: {
+            requirements: string | null;
+            kind: string | null;
+            optional: boolean | null;
+        }[];
+        CompactPackage: {
+            dependency_requirements?: components["schemas"]["DependencyRequirements"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            ecosystem: string;
+            registry: {
+                name: string;
+            };
+            description: string | null;
+            latest_release_number: string | null;
+            /** Format: date-time */
+            latest_release_published_at: string | null;
+            repository_url: string | null;
+            repo_metadata: {
+                /** Format: int64 */
+                id: number | null;
+                fork: boolean | null;
+            };
+            dependent_packages_count: number | null;
+            dependent_repos_count: number | null;
+            /** Format: int64 */
+            downloads: number | null;
+            downloads_period: string | null;
+            licenses: string | null;
+            status: string | null;
+            critical: boolean | null;
+            purl: string | null;
+            /** Format: uri */
+            package_url: string;
+        };
         Package: {
+            dependency_requirements?: components["schemas"]["DependencyRequirements"];
             id: number;
             name: string;
             ecosystem: string;
@@ -622,6 +836,8 @@ export interface components {
             homepage: string | null;
             licenses: string | null;
             normalized_licenses: string[];
+            /** @description SPDX license expression keeping AND, OR and WITH, null when it cannot be derived without guessing */
+            license_expression: string | null;
             repository_url: string | null;
             keywords_array: string[];
             namespace: string | null;
@@ -642,7 +858,16 @@ export interface components {
             registry_url: string | null;
             documentation_url: string | null;
             install_command: string | null;
-            metadata: Record<string, never> | null;
+            /** @description Gentoo packages with upstream identifiers include remote_ids, an object mapping each Gentoo remote-id type to a list of identifiers. */
+            metadata: {
+                /**
+                 * @description Go import paths declared by the Debian or Ubuntu source package.
+                 * @example [
+                 *       "filippo.io/age"
+                 *     ]
+                 */
+                go_import_paths?: string[];
+            } | null;
             repo_metadata: Record<string, never> | null;
             /** Format: date-time */
             repo_metadata_updated_at: string | null;
@@ -653,6 +878,8 @@ export interface components {
             rankings: Record<string, never>;
             purl: string;
             advisories: components["schemas"]["Advisory"][];
+            /** @description Paginated Git tags for the package's repository */
+            tags_url?: string;
             versions_url: string;
             latest_version_url: string;
             version_numbers_url?: string;
@@ -676,8 +903,18 @@ export interface components {
         Version: {
             id: number;
             number: string;
+            /** @description The stored version timestamp, or created_at when the stored timestamp is missing. */
             published_at: string | null;
+            /**
+             * Format: date-time
+             * @description The timestamp stored by the ecosystem adapter, or null when absent. Some adapters use build or update times, so this field alone cannot verify a release date.
+             */
+            registry_published_at?: string | null;
             licenses: string | null;
+            /** @description SPDX license ids normalized from licenses, null when the version has no license */
+            normalized_licenses: string[] | null;
+            /** @description SPDX license expression keeping AND, OR and WITH, null when it cannot be derived without guessing */
+            license_expression: string | null;
             integrity: string | null;
             status: string | null;
             download_url: string | null;
@@ -698,8 +935,18 @@ export interface components {
         VersionWithDependencies: {
             id?: number;
             number: string;
+            /** @description The stored version timestamp, or created_at when the stored timestamp is missing. */
             published_at: string | null;
+            /**
+             * Format: date-time
+             * @description The timestamp stored by the ecosystem adapter, or null when absent. Some adapters use build or update times, so this field alone cannot verify a release date.
+             */
+            registry_published_at?: string | null;
             licenses: string | null;
+            /** @description SPDX license ids normalized from licenses, null when the version has no license */
+            normalized_licenses: string[] | null;
+            /** @description SPDX license expression keeping AND, OR and WITH, null when it cannot be derived without guessing */
+            license_expression: string | null;
             integrity: string | null;
             status: string | null;
             download_url: string | null;
@@ -732,6 +979,7 @@ export interface components {
             name: string;
             version: string;
             purl: string;
+            /** @description SPDX license expression for the version, or for the package when the version has no license, null when it cannot be derived without guessing */
             license_expression?: string | null;
             identifiers: {
                 purl?: string;
@@ -747,8 +995,18 @@ export interface components {
         VersionWithPackage: {
             id: number;
             number: string;
+            /** @description The stored version timestamp, or created_at when the stored timestamp is missing. */
             published_at: string | null;
+            /**
+             * Format: date-time
+             * @description The timestamp stored by the ecosystem adapter, or null when absent. Some adapters use build or update times, so this field alone cannot verify a release date.
+             */
+            registry_published_at?: string | null;
             licenses: string | null;
+            /** @description SPDX license ids normalized from licenses, null when the version has no license */
+            normalized_licenses: string[] | null;
+            /** @description SPDX license expression keeping AND, OR and WITH, null when it cannot be derived without guessing */
+            license_expression: string | null;
             integrity: string | null;
             status: string | null;
             download_url: string | null;
@@ -835,7 +1093,7 @@ export interface components {
             packages_count: number;
             packages_url: string;
             related_keywords: components["schemas"]["Keyword"][];
-            packages: components["schemas"]["Package"][];
+            packages: (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
         };
         /** @description CodeMeta JSON-LD metadata format for software packages, compatible with Software Heritage */
         CodeMeta: {
@@ -946,16 +1204,108 @@ export interface components {
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+        Compact: boolean;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    searchPackages: {
+        parameters: {
+            query?: {
+                /** @description Search names, descriptions and keywords. */
+                q?: string;
+                registry?: string;
+                ecosystem?: string;
+                /** @description Repeat for packages matching all selected keywords. */
+                "keywords[]"?: string[];
+                /** @description Match a normalized license, ignoring case. */
+                license?: string;
+                /** @description Set to true to return only critical packages. */
+                critical?: boolean;
+                /** @description Filter by the date of the latest release. */
+                released_within?: "month" | "year" | "3years";
+                /** @description Rank and name sort in ascending order. Counts and dates sort in descending order. */
+                sort?: "relevance" | "rank" | "dependent_packages_count" | "dependent_repos_count" | "latest_release_published_at" | "first_release_published_at" | "downloads" | "stargazers_count" | "name";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of matching packages with counts for the full search. */
+            200: {
+                headers: {
+                    "Current-Page"?: number;
+                    "Page-Items"?: number;
+                    /** @description Accessible pages, capped at 100. */
+                    "Total-Pages"?: number;
+                    "Total-Count"?: number;
+                    Link?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        results: {
+                            /** Format: int64 */
+                            id: number;
+                            name: string;
+                            ecosystem: string;
+                            registry: string | null;
+                            status: string;
+                            description: string | null;
+                            latest_release_number: string | null;
+                            dependent_packages_count: number | null;
+                            /** Format: uri */
+                            package_url: string | null;
+                        }[];
+                        facets: {
+                            ecosystems: components["schemas"]["SearchCounts"];
+                            registries: components["schemas"]["SearchCounts"];
+                            licenses: components["schemas"]["SearchCounts"];
+                            critical: number;
+                            released_within: components["schemas"]["SearchCounts"];
+                            keywords: components["schemas"]["SearchCounts"];
+                        };
+                    };
+                };
+            };
+            /** @description Missing search term and filters, invalid parameters or page above 100. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown registry or page beyond the last result. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Package search unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getCriticalPackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description filter by registry name */
                 registry?: string;
                 /** @description pagination page number */
@@ -979,7 +1329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -987,6 +1337,8 @@ export interface operations {
     getCriticalSoleMaintainers: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description filter by registry name */
                 registry?: string;
                 /** @description pagination page number */
@@ -1010,7 +1362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1095,7 +1447,7 @@ export interface operations {
     lookupPurl: {
         parameters: {
             query: {
-                /** @description package URL, with an optional version */
+                /** @description package URL, with an optional version. A deb binary package (libssl3) is resolved to its source package through the upstream qualifier or the source package's Binary field, and a binNMU version (+bN) matches the source version it was rebuilt from */
                 purl: string;
             };
             header?: never;
@@ -1159,7 +1511,9 @@ export interface operations {
     lookupPackage: {
         parameters: {
             query?: {
-                /** @description repository URL */
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
+                /** @description repository URL, also matching the upstream repository of Debian and Ubuntu packages (metadata.upstream_repository_url) */
                 repository_url?: string;
                 /** @description single package URL. For multiple purls use POST /packages/bulk_lookup. */
                 purl?: string;
@@ -1184,7 +1538,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
             /** @description missing repository_url, purl or name parameter */
@@ -1199,6 +1553,8 @@ export interface operations {
     getCriticalPackagesList: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1230,12 +1586,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
     };
-    bulkLookupPackages: {
+    bulkPingPackages: {
         parameters: {
             query?: never;
             header?: never;
@@ -1245,6 +1601,65 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    repositories: {
+                        /** Format: int64 */
+                        repository_id: number;
+                        repository_url: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Batch accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        message: "pong";
+                    };
+                };
+            };
+            /** @description Invalid repository batch */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                    };
+                };
+            };
+            /** @description Missing or unrecognized Repos user agent */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bulkLookupPackages: {
+        parameters: {
+            query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Set to true to return CompactPackage records. The query parameter takes precedence.
+                     * @default false
+                     */
+                    compact?: boolean;
                     /** @description array of repository URLs to lookup */
                     repository_urls?: string[];
                     /** @description array of package URLs to lookup (maximum 100) */
@@ -1263,7 +1678,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
             /** @description Bad Request - too many PURLs provided */
@@ -1308,6 +1723,8 @@ export interface operations {
     getKeyword: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1391,6 +1808,8 @@ export interface operations {
     lookupRegistryPackage: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description repository URL */
                 repository_url?: string;
                 /** @description single package URL. For multiple purls use POST /packages/bulk_lookup. */
@@ -1419,7 +1838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PackageWithRegistry"][];
+                    "application/json": (components["schemas"]["PackageWithRegistry"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1488,6 +1907,8 @@ export interface operations {
     getRegistryMaintainerPackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1510,7 +1931,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"][];
+                    "application/json": (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1571,6 +1992,8 @@ export interface operations {
     getRegistryNamespacePackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1593,7 +2016,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"][];
+                    "application/json": (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1601,6 +2024,8 @@ export interface operations {
     getRegistryPackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1635,7 +2060,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"][];
+                    "application/json": (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1734,7 +2159,10 @@ export interface operations {
     };
     getRegistryPackage: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
+            };
             header?: never;
             path: {
                 /** @description name of registry */
@@ -1752,7 +2180,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"];
+                    "application/json": components["schemas"]["Package"] | components["schemas"]["CompactPackage"];
                 };
             };
         };
@@ -1760,6 +2188,10 @@ export interface operations {
     getRegistryPackageDependentPackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
+                /** @description Include the declarations for this dependency in each package's latest release. The kind filter applies to these declarations too. With latest=false, historical dependents can have an empty array if the latest release no longer depends on this package. */
+                include_requirements?: boolean;
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1794,7 +2226,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"][];
+                    "application/json": (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1855,6 +2287,8 @@ export interface operations {
     getRegistryPackageRelatedPackages: {
         parameters: {
             query?: {
+                /** @description Set to true to return CompactPackage records. The default returns full package records with the same ordering and pagination. */
+                compact?: components["parameters"]["Compact"];
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -1885,7 +2319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Package"][];
+                    "application/json": (components["schemas"]["Package"] | components["schemas"]["CompactPackage"])[];
                 };
             };
         };
@@ -1914,6 +2348,50 @@ export interface operations {
                 };
             };
             /** @description package not found or no versions available */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getRegistryPackageTags: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                registryName: string;
+                /** @description URL-encode slashes in package names. */
+                packageName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Git tags in repository order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": ({
+                        name?: string;
+                        /** @description Versions of this package whose numbers match the tag after removing one leading lowercase v from each. Unmatched tags have an empty array. */
+                        related_versions: {
+                            number: string;
+                            /** Format: uri */
+                            version_url: string;
+                        }[];
+                    } & {
+                        [key: string]: unknown;
+                    })[];
+                };
+            };
+            /** @description Unknown registry or package */
             404: {
                 headers: {
                     [name: string]: unknown;

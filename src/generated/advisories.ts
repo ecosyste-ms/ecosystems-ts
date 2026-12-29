@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/patches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List downstream patches
+         * @description Patches that distributions apply on top of upstream source. Each SHA-256 appears once. All filters apply to the same declaration, and only matching declarations are returned.
+         */
+        get: operations["getPatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patches/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a patch with all downstream declarations */
+        get: operations["getPatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/advisories": {
         parameters: {
             query?: never;
@@ -46,8 +83,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * lookup advisories by Package URL (PURL) or repository URL
-         * @description Lookup security advisories for a package using Package URL (PURL) specification or by source repository URL. One of purl or repository_url must be provided. Results are deduplicated by CVE identifier.
+         * Look up advisories by PURL, repository URL or CPE
+         * @description Supply at least one of purl, repository_url or cpe. When several are supplied, the lookup uses the first in that order. Results are deduplicated by CVE identifier.
          */
         get: operations["lookupAdvisories"];
         put?: never;
@@ -67,6 +104,43 @@ export interface paths {
         };
         /** get an advisory by uuid */
         get: operations["getAdvisory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/advisories/{advisoryUUID}/related_packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List packages related to an advisory */
+        get: operations["getAdvisoryRelatedPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/advisories/{advisoryUUID}/downstream_releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * list downstream releases of the advisory's packages
+         * @description Distribution releases that name one of the advisory's packages as their upstream, at any version. `affected` says whether the upstream version a release ships is in the advisory's affected range.
+         */
+        get: operations["getAdvisoryDownstreamReleases"];
         put?: never;
         post?: never;
         delete?: never;
@@ -113,6 +187,92 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Patch: {
+            /** @description Digest of the exact patch bytes */
+            sha256?: string;
+            byte_size?: number;
+            /** @description Fields from the patch preamble, such as Subject, Origin, Forwarded and Applied-Upstream */
+            headers?: {
+                [key: string]: string;
+            };
+            /** Format: uri */
+            api_url?: string;
+            /** Format: uri */
+            html_url?: string;
+            /**
+             * Format: uri
+             * @description Original bytes
+             */
+            download_url?: string;
+            occurrences?: {
+                name?: string;
+                /** @description Order in which the release applies it */
+                position?: number;
+                /** Format: uri */
+                source_url?: string;
+                /** Format: uri */
+                html_url?: string;
+                advisory_ids?: string[];
+                advisory_roles?: {
+                    [key: string]: "explicit_fix" | "patch_name" | "context";
+                };
+                /** @description How the release declares the patch and which fields mention each advisory */
+                declaration?: Record<string, never>;
+                release?: components["schemas"]["PatchRelease"];
+            }[];
+            referenced_advisories?: {
+                uuid?: string;
+                url?: string | null;
+                /** Format: date-time */
+                withdrawn_at?: string | null;
+                matched_identifiers?: string[];
+                /** Format: uri */
+                api_url?: string;
+                /** Format: uri */
+                html_url?: string;
+            }[];
+        };
+        PatchRelease: {
+            distribution?: string;
+            package_name?: string;
+            version?: string;
+            /** @description Upstream version the release is based on */
+            upstream_version?: string | null;
+            /** @description Upstream repository the release declares */
+            repository_url?: string | null;
+            /** @description Registry of the package the release was built from, when its packaging names one */
+            upstream_ecosystem?: string | null;
+            upstream_package_name?: string | null;
+            /** @example pkg:cargo/h2 */
+            upstream_purl?: string | null;
+            /** Format: uri */
+            source_url?: string;
+            /** Format: date-time */
+            imported_at?: string;
+            /** Format: uri */
+            package_url?: string;
+        };
+        /** @description Each CVE ID maps to its CISA KEV entry or FIRST EPSS score, or both. */
+        CveData: {
+            [key: string]: {
+                kev?: {
+                    /** Format: date */
+                    date_added?: string;
+                    vendor?: string;
+                    product?: string;
+                    required_action?: string;
+                    /** Format: date */
+                    due_date?: string;
+                    known_ransomware_campaign_use?: string;
+                };
+                epss?: {
+                    probability?: number;
+                    percentile?: number;
+                    /** Format: date */
+                    score_date?: string;
+                };
+            };
+        };
         Advisory: {
             uuid?: string;
             url?: string;
@@ -129,11 +289,33 @@ export interface components {
             source_kind?: string;
             identifiers?: string[];
             repository_url?: string;
+            /** @description Repository URLs from OSV Git ranges and Repology and SCANOSS mappings for products listed as vulnerable by NVD or an Anchore correction. */
+            affected_repository_urls?: string[];
+            /** @description OSV Git ranges in source order. A repository can have several ranges. */
+            git_ranges?: {
+                /** @enum {string} */
+                type?: "GIT";
+                repo?: string;
+                package?: {
+                    ecosystem?: string;
+                    name?: string;
+                    purl?: string;
+                };
+                events?: {
+                    introduced?: string;
+                    fixed?: string;
+                    last_affected?: string;
+                    limit?: string;
+                }[];
+            }[];
             blast_radius?: number;
             packages?: components["schemas"]["PackageWithDetails"][];
             created_at?: string;
             updated_at?: string;
+            cve_data?: components["schemas"]["CveData"];
+            /** @description Probability from 0 to 1. For a single CVE with a FIRST score, this is the daily probability. Otherwise the source value applies. */
             epss_percentage?: number;
+            /** @description Percentile from 0 to 1 for the same score as epss_percentage. */
             epss_percentile?: number;
             /** @description API URL for this advisory */
             api_url?: string;
@@ -161,6 +343,23 @@ export interface components {
             package_name?: string;
         };
         PackageWithDetails: {
+            /** @description OSV entries for this package, grouped by the ranges that share function or platform details. Missing symbols leave reachability unknown. */
+            osv_affected?: {
+                ranges?: {
+                    type?: string;
+                    repo?: string;
+                    events?: {
+                        [key: string]: string;
+                    }[];
+                }[];
+                versions?: string[];
+                /** @description Go imports and symbols, RustSec affects, or PyPA module and attribute pairs, including platform restrictions where supplied. */
+                ecosystem_specific?: {
+                    [key: string]: unknown;
+                };
+            }[];
+            /** @description RustSec labels informational advisories as unmaintained, unsound or notice. */
+            informational?: string;
             ecosystem?: string;
             package_name?: string;
             /**
@@ -190,10 +389,76 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getPatches: {
+        parameters: {
+            query?: {
+                /** @description A registry package (pkg:cargo/h2), matched through its repository URL, with an optional upstream version. Also accepts pkg:github, pkg:deb/debian, pkg:deb/ubuntu and pkg:brew. */
+                purl?: string;
+                /** @description Upstream repository the downstream release declares */
+                repository_url?: string;
+                /** @description Advisory identifier or any of its aliases named by a declaration */
+                advisory?: string;
+                distribution?: "debian" | "homebrew" | "ubuntu";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching patches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Patch"][];
+                };
+            };
+            /** @description Invalid PURL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One patch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Patch"];
+                };
+            };
+            /** @description No release declares a patch with this digest */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getAdvisories: {
         parameters: {
             query?: {
-                /** @description Ecosystem to filter by */
+                /** @description Ecosystem to filter by. Alpine covers source packages from the 3.23 release. */
                 ecosystem?: string;
                 /** @description Package to filter by */
                 package_name?: string;
@@ -203,7 +468,7 @@ export interface operations {
                 version?: string;
                 /** @description Repository URL to filter by */
                 repository_url?: string;
-                /** @description Source to filter by (e.g. github, erlef, cpansa) */
+                /** @description Source to filter by (e.g. github, erlef, cpansa, osv) */
                 source?: string;
                 /** @description pagination page number */
                 page?: number;
@@ -270,7 +535,7 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Package URL (PURL) to lookup advisories for. Format: pkg:type/namespace/name@version. When a version is provided, only advisories with a matching affected range are returned.
+                 * @description Package URL in the form pkg:type/namespace/name@version. The namespace and version are optional. An unversioned PURL also finds OSV advisories linked through a CPE and a matching published repository. A versioned PURL requires a matching affected package range. Alpine APK lookups cover the 3.23 release. A distro qualifier for another Alpine release returns HTTP 400. For releases in org.webjars.npm, results also include npm advisories affecting the release identified by the package.json in the JAR on Google’s Maven Central mirror. For a generic PURL, use a Repology project name or supply its repository in the vcs_url qualifier. Versioned generic lookups use NVD or Anchore exact versions or dotted numeric bounds for the named product when the configuration has no additional requirements. They can also match a registry advisory when the package name, upstream repository and published release agree. Subpaths and other qualifiers are unsupported for generic PURLs. For Conda, supply a channel (conda-forge, bioconda or pytorch). Another channel returns HTTP 400. Results include PyPI advisories for distributions in any matching Conda build. The optional build qualifier selects build-specific mappings. Mappings shared by all observed builds apply at release level.
                  * @example pkg:npm/lodash@4.17.20
                  */
                 purl?: string;
@@ -279,6 +544,13 @@ export interface operations {
                  * @example https://github.com/rails/rails
                  */
                 repository_url?: string;
+                /**
+                 * @description Supply a CPE 2.3 formatted name with a vendor and product. An exact version matches package advisories whose affected range includes that version. Use `*` in the version field to look up all versions. With an unrestricted version and target, results can also include advisories for mapped repositories.
+                 *
+                 *     Supported target software values are `go`, `node.js`, `nodejs`, `python`, `ruby`, `rust`, `java`, `debian` and `ubuntu`. Use the corresponding distribution target when looking up a Debian or Ubuntu package version. Use `*` or `-` for an unrestricted target and for the update, edition, language, software edition, hardware and other fields.
+                 * @example cpe:2.3:a:argoproj:argo_workflows:4.0.6:*:*:*:*:go:*:*
+                 */
+                cpe?: string;
             };
             header?: never;
             path?: never;
@@ -286,7 +558,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List of advisories for the specified package or repository */
+            /** @description Matching advisories. An empty array means the lookup found no matches, including when the CPE has no known product mapping. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -295,14 +567,14 @@ export interface operations {
                     "application/json": components["schemas"]["Advisory"][];
                 };
             };
-            /** @description Bad Request - Invalid or missing parameter */
+            /** @description Missing lookup parameter, invalid input or unsupported CPE restriction. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @example purl or repository_url parameter is required */
+                        /** @example Unsupported CPE target software */
                         error?: string;
                     };
                 };
@@ -332,6 +604,67 @@ export interface operations {
             };
         };
     };
+    getAdvisoryRelatedPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                advisoryUUID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Potentially affected packages. A cpe match links the product and repository in an OSV Git range to a package that publishes the same repository. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ecosystem?: string;
+                        name?: string;
+                        purl?: string | null;
+                        registry_url?: string | null;
+                        name_match?: boolean | null;
+                        repo_fork?: boolean | null;
+                        match_kind?: string | null;
+                        repo_package_count?: number | null;
+                    }[];
+                };
+            };
+        };
+    };
+    getAdvisoryDownstreamReleases: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                /** @description uuid of the advisory */
+                advisoryUUID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["PatchRelease"] & {
+                        affected?: boolean;
+                        /** @description Patches the release carries */
+                        patches_count?: number;
+                    })[];
+                };
+            };
+        };
+    };
     getSources: {
         parameters: {
             query?: never;
@@ -357,7 +690,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description kind of the source (e.g. github, erlef, cpansa) */
+                /** @description kind of the source (e.g. github, erlef, cpansa, osv) */
                 sourceKind: string;
             };
             cookie?: never;

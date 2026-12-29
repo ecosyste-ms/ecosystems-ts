@@ -6,7 +6,7 @@ name: Sync OpenAPI specs and registries
 # rule; this is the npm-shaped equivalent.
 on:
   schedule:
-    - cron: '0 6 * * 1'
+    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: '26'
+          node-version: "26"
           cache: npm
 
       - run: npm ci
@@ -30,15 +30,15 @@ jobs:
       - run: npm run sync-specs
       - run: npm run generate
 
-      # Refreshed on the same cadence, guarded by the snapshot tests in npm test below.
+      # No tests here: CI runs them on the PR, so a failure cannot block opening it.
       - run: npm run sync-registries
-      - run: npm test
+        id: registries
 
       - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
         with:
           branch: chore/sync-upstream
-          title: 'chore(deps): update vendored OpenAPI specs and registry snapshot'
-          commit-message: 'chore(deps): update vendored OpenAPI specs and registry snapshot'
+          title: "chore(deps): update vendored OpenAPI specs and registry snapshot"
+          commit-message: "chore(deps): update vendored OpenAPI specs and registry snapshot"
           body: |
             Automated weekly sync of the ecosyste.ms OpenAPI specs.
 
@@ -46,5 +46,10 @@ jobs:
             which upstream services actually changed.
 
             `src/generated/registries.ts` is refreshed from `GET /registries` in the
-            same run, so a new ecosystem or a bumped distro default arrives here too.
+            same run. PURL type changes:
+
+            ${{ steps.registries.outputs.summary }}
+
+            Check that added defaults make sense and that removed types were not renamed.
+            Fixes go in `src/purl.ts`.
           labels: dependencies

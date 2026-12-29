@@ -135,10 +135,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Repository'
+  /importance:
+    get:
+      tags: [Importance]
+      summary: Ranked repositories in the snapshot
+      operationId: repositoryImportance
+      parameters:
+        - $ref: '#/components/parameters/ImportancePage'
+        - $ref: '#/components/parameters/ImportanceLimit'
+      responses:
+        200:
+          $ref: '#/components/responses/ImportanceList'
+        400:
+          description: Invalid page or page size
+        503:
+          description: Repository importance is unavailable
+  /importance/critical:
+    get:
+      tags: [Importance]
+      summary: Critical repositories
+      operationId: criticalRepositories
+      parameters:
+        - $ref: '#/components/parameters/ImportancePage'
+        - $ref: '#/components/parameters/ImportanceLimit'
+      responses:
+        200:
+          $ref: '#/components/responses/ImportanceList'
+        400:
+          description: Invalid page or page size
+        503:
+          description: Repository importance is unavailable
+  /importance/interesting:
+    get:
+      tags: [Importance]
+      summary: Interesting repositories
+      operationId: interestingRepositories
+      parameters:
+        - $ref: '#/components/parameters/ImportancePage'
+        - $ref: '#/components/parameters/ImportanceLimit'
+      responses:
+        200:
+          $ref: '#/components/responses/ImportanceList'
+        400:
+          description: Invalid page or page size
+        503:
+          description: Repository importance is unavailable
+  /importance/top:
+    get:
+      tags: [Importance]
+      summary: Repositories in the global top 1%
+      operationId: topRepositories
+      parameters:
+        - $ref: '#/components/parameters/ImportancePage'
+        - $ref: '#/components/parameters/ImportanceLimit'
+      responses:
+        200:
+          $ref: '#/components/responses/ImportanceList'
+        400:
+          description: Invalid page or page size
+        503:
+          description: Repository importance is unavailable
+  /importance/{hostName}/{repositoryName}:
+    get:
+      tags: [Importance]
+      summary: Repository importance and critical reasons
+      operationId: getHostRepositoryImportance
+      parameters:
+        - name: hostName
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: repositoryName
+          in: path
+          required: true
+          description: Full repository name including the owner and any subgroups.
+          example: rails/rails
+          schema:
+            type: string
+      responses:
+        200:
+          description: A public repository has null importance if it has no entry in the snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankedRepository'
+        301:
+          description: Redirect to the canonical host or current repository name
+        404:
+          description: Repository not found
+        503:
+          description: Repository importance is unavailable
   /usage:
     get:
       summary: "Get package usage ecosystems"
       operationId: "usage"
+      description: Ecosystems ordered by the number of packages with dependent repositories in the weekly snapshot.
       responses:
         200:
           description: OK
@@ -148,11 +240,21 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Ecosystem'
+        503:
+          description: Usage rankings are unavailable
   /usage/{ecosystem}:
     get:
       summary: "Get package usage for an ecosystem"
       operationId: "usageEcosystem"
+      description: Packages with at least one dependent repository in the weekly snapshot, ordered by package name for equal counts. Rankings and pagination totals exclude names with control characters. For npm, PyPI, RubyGems, ALPM and Go, they also exclude names that fail package name checks. Use Total-Pages to continue beyond page 100.
       parameters:
+        - name: sort
+          in: query
+          description: Sort by descending dependent repository count or by name ignoring case. Unrecognised values use the default order.
+          schema:
+            type: string
+            enum: [dependents, name]
+            default: dependents
         - name: ecosystem
           in: path
           description: "The ecosystem to get usage for"
@@ -174,16 +276,30 @@ paths:
       responses:
         200:
           description: OK
+          headers:
+            Total-Count:
+              description: Number of packages in the ecosystem
+              schema:
+                type: integer
+            Total-Pages:
+              description: Number of pages at the requested page size
+              schema:
+                type: integer
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/PackageUsage'
+        400:
+          description: Invalid pagination parameters or a non-string sort value
+        503:
+          description: Usage rankings are unavailable
   /usage/{ecosystem}/{package}:
     get:
       summary: "Get package usage for a package"
       operationId: "usagePackage"
+      description: The count comes directly from the published dependent repositories table. During a weekly refresh, a package count can be available while the ecosystem list returns 503.
       parameters:
         - name: ecosystem
           in: path
@@ -204,6 +320,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PackageUsage'
+        404:
+          description: No dependent repositories for this package in the snapshot
+        503:
+          description: The dependent repository count is unavailable
   /usage/{ecosystem}/{package}/dependencies:
     get:
       summary: "Get dependencies for a package"
@@ -248,11 +368,132 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/DependencyWithRepository'
+  /requirements/{ecosystem}/{package}:
+    get:
+      summary: List the 20 most common requirements for a package
+      operationId: usagePackageRequirements
+      description: |
+        Counts each repository once per exact requirement string in the ClickHouse snapshot.
+        Of the top 20 strings, only those with a visible contributing repository appear.
+        Counts include all snapshot contributors, so the live repository list can be shorter.
+        Missing and empty requirements are excluded. Ties sort by requirement text.
+        Both optional filters apply to the same declaration. An unknown package in a lowercase ecosystem returns an empty array.
+      parameters:
+        - name: ecosystem
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: package
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [runtime, development]
+        - name: file_kind
+          in: query
+          schema:
+            type: string
+            enum: [manifest, lockfile]
+        - name: clickhouse
+          in: query
+          description: Set to true to override the ecosystem default. This endpoint requires ClickHouse.
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: Requirements ordered by descending repository count
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  type: object
+                  required: [requirement, dependents_count]
+                  properties:
+                    requirement:
+                      type: string
+                      example: "^16.13.1"
+                    dependents_count:
+                      type: integer
+                      format: int64
+        400:
+          description: Invalid declaration filters or ClickHouse disabled for this request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageFilterError'
+        404:
+          description: No exact match for the supplied mixed-case ecosystem and package
+        503:
+          description: Declaration data temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageFilterError'
   /usage/{ecosystem}/{package}/dependent_repositories:
     get:
       summary: "Get dependent repositories for a package"
       operationId: "usagePackageDependentRepositories"
+      description: |
+        The kind, file_kind, language, host_name and requirements[] filters require ClickHouse.
+        Blank kind, file_kind, language and host_name values are ignored.
+        All supplied declaration filters must match the same dependency declaration.
       parameters:
+        - name: 'requirements[]'
+          in: query
+          description: |
+            Repeat this parameter to match any of up to 20 exact requirement strings.
+            Commas are part of the string. The same declaration must match the selected
+            requirement, kind and file_kind. Requires ClickHouse.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 20
+            items:
+              type: string
+            example: [">=1,<2", "2.0"]
+        - name: clickhouse
+          in: query
+          description: Use ClickHouse or select PostgreSQL explicitly. Omit to use the ecosystem default.
+          required: false
+          schema:
+            type: boolean
+        - name: kind
+          in: query
+          description: Dependency kind
+          required: false
+          schema:
+            type: string
+            enum: [runtime, development]
+        - name: file_kind
+          in: query
+          description: Type of file that declares the dependency
+          required: false
+          schema:
+            type: string
+            enum: [manifest, lockfile]
+        - name: language
+          in: query
+          description: Primary repository language, matched case-insensitively
+          required: false
+          schema:
+            type: string
+            example: Ruby
+        - name: host_name
+          in: query
+          description: Repository host name or domain. An unknown host returns an empty list for a known package.
+          required: false
+          schema:
+            type: string
+            example: github.com
         - name: ecosystem
           in: path
           description: "The ecosystem to get usage for"
@@ -295,6 +536,7 @@ paths:
           required: false
           schema:
             type: integer
+            format: int64
         - name: fork
           in: query
           description: filter by fork
@@ -319,6 +561,7 @@ paths:
           required: false
           schema:
             type: integer
+            format: int64
       responses:
         200:
           description: OK
@@ -328,6 +571,18 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Repository'
+        400:
+          description: Invalid filters, a page beyond the pagination limit, or filters that require ClickHouse when disabled for the ecosystem or request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageFilterError'
+        503:
+          description: The ClickHouse lookup failed and PostgreSQL cannot apply the requested filters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageFilterError'
   /hosts:
     get:
       summary: list hosts
@@ -1065,7 +1320,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/Release'
 components:
+  parameters:
+    ImportancePage:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 1
+    ImportanceLimit:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 100
+  responses:
+    ImportanceList:
+      description: Repositories ordered by attention, package usage and distribution coverage. Ties use global rank and then repository ID. The global_rank field still measures stars and dependent repositories. Pages can be shorter when repositories are no longer visible.
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/RankedRepository'
   schemas:
+    UsageFilterError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
     Host:
       type: object
       properties:
@@ -1131,6 +1418,54 @@ components:
         can_crawl_api:
           type: boolean
           description: Whether API crawling is allowed by robots.txt
+    RankedRepository:
+      type: object
+      properties:
+        repository_id:
+          type: integer
+          format: int64
+        host:
+          type: string
+        full_name:
+          type: string
+        repository_url:
+          type: string
+          format: uri
+        importance:
+          $ref: '#/components/schemas/RepositoryImportance'
+    RepositoryImportance:
+      type: object
+      nullable: true
+      properties:
+        critical:
+          type: boolean
+        interesting:
+          type: boolean
+          description: Includes all critical repositories and projects with broader evidence of attention, usage or distribution.
+        top_one_percent:
+          type: boolean
+          description: Global top 1% by score, including ties at the cutoff.
+        critical_reasons:
+          type: array
+          items:
+            type: string
+            enum: [critical_package, top_package_usage, multiple_distribution_families, distribution_and_high_attention]
+        attention_percent:
+          type: number
+          nullable: true
+          description: Percentage of starred repositories in the same host or forge group with more stars. Zero is best. Unstarred repositories have no rank.
+        package_usage_percent:
+          type: number
+          nullable: true
+          description: Best usage percentile across the repository's packages within their registries. Zero is best. Only the top 10% have a value.
+        global_rank:
+          type: integer
+          format: int64
+          description: Rank across public repositories by (stars + 1) times (largest dependent repository count for any package + 1). Ranks start at 1 and ties share a rank.
+        observed_on:
+          type: string
+          format: date
+          description: Date of the snapshot.
     Repository:
       type: object
       properties:
@@ -1368,6 +1703,7 @@ components:
           type: string
         dependents_count:
           type: integer
+          description: The weekly snapshot counts repositories before visibility checks. The list may show fewer repositories or be empty.
         package_usage_url:
           type: string
         dependencies_url:

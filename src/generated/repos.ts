@@ -55,6 +55,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/importance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ranked repositories in the snapshot */
+        get: operations["repositoryImportance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/importance/critical": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Critical repositories */
+        get: operations["criticalRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/importance/interesting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Interesting repositories */
+        get: operations["interestingRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/importance/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repositories in the global top 1% */
+        get: operations["topRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/importance/{hostName}/{repositoryName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repository importance and critical reasons */
+        get: operations["getHostRepositoryImportance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage": {
         parameters: {
             query?: never;
@@ -62,7 +147,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get package usage ecosystems */
+        /**
+         * Get package usage ecosystems
+         * @description Ecosystems ordered by the number of packages with dependent repositories in the weekly snapshot.
+         */
         get: operations["usage"];
         put?: never;
         post?: never;
@@ -79,7 +167,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get package usage for an ecosystem */
+        /**
+         * Get package usage for an ecosystem
+         * @description Packages with at least one dependent repository in the weekly snapshot, ordered by package name for equal counts. Rankings and pagination totals exclude names with control characters. For npm, PyPI, RubyGems, ALPM and Go, they also exclude names that fail package name checks. Use Total-Pages to continue beyond page 100.
+         */
         get: operations["usageEcosystem"];
         put?: never;
         post?: never;
@@ -96,7 +187,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get package usage for a package */
+        /**
+         * Get package usage for a package
+         * @description The count comes directly from the published dependent repositories table. During a weekly refresh, a package count can be available while the ecosystem list returns 503.
+         */
         get: operations["usagePackage"];
         put?: never;
         post?: never;
@@ -123,6 +217,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{ecosystem}/{package}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the 20 most common requirements for a package
+         * @description Counts each repository once per exact requirement string in the ClickHouse snapshot.
+         *     Of the top 20 strings, only those with a visible contributing repository appear.
+         *     Counts include all snapshot contributors, so the live repository list can be shorter.
+         *     Missing and empty requirements are excluded. Ties sort by requirement text.
+         *     Both optional filters apply to the same declaration. An unknown package in a lowercase ecosystem returns an empty array.
+         */
+        get: operations["usagePackageRequirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage/{ecosystem}/{package}/dependent_repositories": {
         parameters: {
             query?: never;
@@ -130,7 +248,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get dependent repositories for a package */
+        /**
+         * Get dependent repositories for a package
+         * @description The kind, file_kind, language, host_name and requirements[] filters require ClickHouse.
+         *     Blank kind, file_kind, language and host_name values are ignored.
+         *     All supplied declaration filters must match the same dependency declaration.
+         */
         get: operations["usagePackageDependentRepositories"];
         put?: never;
         post?: never;
@@ -450,6 +573,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        UsageFilterError: {
+            error: string;
+        };
         Host: {
             name?: string;
             url?: string;
@@ -497,6 +623,37 @@ export interface components {
             /** @description Whether API crawling is allowed by robots.txt */
             can_crawl_api?: boolean;
         };
+        RankedRepository: {
+            /** Format: int64 */
+            repository_id?: number;
+            host?: string;
+            full_name?: string;
+            /** Format: uri */
+            repository_url?: string;
+            importance?: components["schemas"]["RepositoryImportance"];
+        };
+        RepositoryImportance: {
+            critical?: boolean;
+            /** @description Includes all critical repositories and projects with broader evidence of attention, usage or distribution. */
+            interesting?: boolean;
+            /** @description Global top 1% by score, including ties at the cutoff. */
+            top_one_percent?: boolean;
+            critical_reasons?: ("critical_package" | "top_package_usage" | "multiple_distribution_families" | "distribution_and_high_attention")[];
+            /** @description Percentage of starred repositories in the same host or forge group with more stars. Zero is best. Unstarred repositories have no rank. */
+            attention_percent?: number | null;
+            /** @description Best usage percentile across the repository's packages within their registries. Zero is best. Only the top 10% have a value. */
+            package_usage_percent?: number | null;
+            /**
+             * Format: int64
+             * @description Rank across public repositories by (stars + 1) times (largest dependent repository count for any package + 1). Ranks start at 1 and ties share a rank.
+             */
+            global_rank?: number;
+            /**
+             * Format: date
+             * @description Date of the snapshot.
+             */
+            observed_on?: string;
+        } | null;
         Repository: {
             id?: number;
             uuid?: string;
@@ -616,6 +773,7 @@ export interface components {
         PackageUsage: {
             ecosystem?: string;
             name?: string;
+            /** @description The weekly snapshot counts repositories before visibility checks. The list may show fewer repositories or be empty. */
             dependents_count?: number;
             package_usage_url?: string;
             dependencies_url?: string;
@@ -700,8 +858,21 @@ export interface components {
             updated_at?: string;
         };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description Repositories ordered by attention, package usage and distribution coverage. Ties use global rank and then repository ID. The global_rank field still measures stars and dependent repositories. Pages can be shorter when repositories are no longer visible. */
+        ImportanceList: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RankedRepository"][];
+            };
+        };
+    };
+    parameters: {
+        ImportancePage: number;
+        ImportanceLimit: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -798,6 +969,170 @@ export interface operations {
             };
         };
     };
+    repositoryImportance: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["ImportancePage"];
+                per_page?: components["parameters"]["ImportanceLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ImportanceList"];
+            /** @description Invalid page or page size */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository importance is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    criticalRepositories: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["ImportancePage"];
+                per_page?: components["parameters"]["ImportanceLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ImportanceList"];
+            /** @description Invalid page or page size */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository importance is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    interestingRepositories: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["ImportancePage"];
+                per_page?: components["parameters"]["ImportanceLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ImportanceList"];
+            /** @description Invalid page or page size */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository importance is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    topRepositories: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["ImportancePage"];
+                per_page?: components["parameters"]["ImportanceLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ImportanceList"];
+            /** @description Invalid page or page size */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository importance is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getHostRepositoryImportance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hostName: string;
+                /**
+                 * @description Full repository name including the owner and any subgroups.
+                 * @example rails/rails
+                 */
+                repositoryName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A public repository has null importance if it has no entry in the snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankedRepository"];
+                };
+            };
+            /** @description Redirect to the canonical host or current repository name */
+            301: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Repository importance is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     usage: {
         parameters: {
             query?: never;
@@ -816,11 +1151,20 @@ export interface operations {
                     "application/json": components["schemas"]["Ecosystem"][];
                 };
             };
+            /** @description Usage rankings are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     usageEcosystem: {
         parameters: {
             query?: {
+                /** @description Sort by descending dependent repository count or by name ignoring case. Unrecognised values use the default order. */
+                sort?: "dependents" | "name";
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -838,11 +1182,29 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Number of packages in the ecosystem */
+                    "Total-Count"?: number;
+                    /** @description Number of pages at the requested page size */
+                    "Total-Pages"?: number;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["PackageUsage"][];
                 };
+            };
+            /** @description Invalid pagination parameters or a non-string sort value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Usage rankings are unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -868,6 +1230,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PackageUsage"];
                 };
+            };
+            /** @description No dependent repositories for this package in the snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The dependent repository count is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -903,9 +1279,83 @@ export interface operations {
             };
         };
     };
+    usagePackageRequirements: {
+        parameters: {
+            query?: {
+                kind?: "runtime" | "development";
+                file_kind?: "manifest" | "lockfile";
+                /** @description Set to true to override the ecosystem default. This endpoint requires ClickHouse. */
+                clickhouse?: boolean;
+            };
+            header?: never;
+            path: {
+                ecosystem: string;
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requirements ordered by descending repository count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example ^16.13.1 */
+                        requirement: string;
+                        /** Format: int64 */
+                        dependents_count: number;
+                    }[];
+                };
+            };
+            /** @description Invalid declaration filters or ClickHouse disabled for this request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageFilterError"];
+                };
+            };
+            /** @description No exact match for the supplied mixed-case ecosystem and package */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Declaration data temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageFilterError"];
+                };
+            };
+        };
+    };
     usagePackageDependentRepositories: {
         parameters: {
             query?: {
+                /**
+                 * @description Repeat this parameter to match any of up to 20 exact requirement strings.
+                 *     Commas are part of the string. The same declaration must match the selected
+                 *     requirement, kind and file_kind. Requires ClickHouse.
+                 */
+                "requirements[]"?: string[];
+                /** @description Use ClickHouse or select PostgreSQL explicitly. Omit to use the ecosystem default. */
+                clickhouse?: boolean;
+                /** @description Dependency kind */
+                kind?: "runtime" | "development";
+                /** @description Type of file that declares the dependency */
+                file_kind?: "manifest" | "lockfile";
+                /** @description Primary repository language, matched case-insensitively */
+                language?: string;
+                /** @description Repository host name or domain. An unknown host returns an empty list for a known package. */
+                host_name?: string;
                 /** @description pagination page number */
                 page?: number;
                 /** @description Number of records to return */
@@ -943,6 +1393,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Repository"][];
+                };
+            };
+            /** @description Invalid filters, a page beyond the pagination limit, or filters that require ClickHouse when disabled for the ecosystem or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageFilterError"];
+                };
+            };
+            /** @description The ClickHouse lookup failed and PostgreSQL cannot apply the requested filters */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageFilterError"];
                 };
             };
         };
